@@ -1,0 +1,13 @@
+default:
+  target: "dev"
+  outputs:
+    dev:
+      type: "snowflake"
+      account: "vavqosp-mm6ad8c6fd01bdb0b76f389941"
+      user: "LAXMINARAYANFABRICS_ETL_USER"
+      role: "ACCOUNTADMIN"
+      database: "LAXMINARAYANFABRICS_DB"
+      warehouse: "LAXMINARAYANFABRICS_1WH"
+      schema: "MAPLEMONK"
+      threads: 10
+      client_session_keep_alive: false
