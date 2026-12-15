@@ -1,0 +1,13 @@
+default:
+  target: "dev"
+  outputs:
+    dev:
+      type: "snowflake"
+      account: "vavqosp-mm6b002630b2c475c4665408ee"
+      user: "EAN_ENTERPRISES_ETL_USER"
+      role: "ACCOUNTADMIN"
+      database: "EAN_ENTERPRISES_DB"
+      warehouse: "EAN_ENTERPRISES_WH"
+      schema: "MAPLEMONK"
+      threads: 10
+      client_session_keep_alive: false
