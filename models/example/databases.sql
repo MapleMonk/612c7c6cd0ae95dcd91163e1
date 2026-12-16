@@ -171,18 +171,14 @@ cogs AS (
 
 SELECT
   sb.* REPLACE (
-    CASE
-      WHEN LOWER(sb.marketplace) = 'website'
-           AND cm.bucket = 'EPSW'
-           AND COALESCE(UPPER(sb.channel), '') NOT IN ('KWIKENGAGE', 'INFOBIP', 'LIMECHAT', 'BITESPEED', 'KWIKCHAT')
-        THEN 'EPSW'
-      WHEN UPPER(sb.channel) = 'DIRECT'
-           AND LOWER(sb.marketplace) = 'website'
-           AND cm.bucket IS NOT NULL
-        THEN cm.bucket
-      ELSE sb.channel
+    CASE WHEN UPPER(sb.channel) = 'DIRECT'
+          AND LOWER(sb.marketplace) = 'website'
+          AND cm.bucket IS NOT NULL
+         THEN cm.bucket
+         ELSE sb.channel
     END AS channel
   ),
+  cm.bucket AS code_bucket,
   c.*,
   cal.*,
   p.*,
