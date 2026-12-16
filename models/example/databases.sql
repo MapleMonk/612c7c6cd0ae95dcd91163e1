@@ -983,7 +983,7 @@ LEFT JOIN (
             WHEN LOWER(Utm_Source) LIKE '%kwik%' THEN "Kwikengage Journey"
             WHEN LOWER(Utm_Source) LIKE '%nector%' THEN "Nector"
             WHEN LOWER(Utm_Source) LIKE '%judgeme%' THEN 'Judgeme'
-            WHEN LOWER(Utm_Source) LIEK '%moengage%' THEN 'MoEngage'
+            WHEN LOWER(Utm_Source) LIKE '%moengage%' THEN 'MoEngage'
             ELSE 'Unowned' END AS GK_Source,
         CASE 
           WHEN LOWER(Utm_Source) LIKE '%kwik%' AND LOWER(Utm_Campaign) LIKE '_vc_%' THEN 'Add To Cart - VC'
