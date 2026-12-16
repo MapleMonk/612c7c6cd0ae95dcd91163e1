@@ -68,7 +68,7 @@ SELECT
   s.sku,
   p.sku_live_date,
   pic.pic_no,
-  pic.Myntra_style_id,
+  coalesce(pic.Myntra_style_id,p.myntra_style_id) as myntra_style_id,
   p.product_name, 
   p.category, 
   p.size,
@@ -101,7 +101,8 @@ LEFT JOIN (select *
                          mrp,
                          cost as cogs,
                          URL, 
-                         SKU_Code,       
+                         SKU_Code,    
+                         myntra_style_id,   
                          row_number()over (partition by SKU_Code order by length(ifnull(SKU_Code,'')) desc) rw
                  from rainandrainbow-wh.maplemonk.RAR_SKU_MASTER 
                 )
