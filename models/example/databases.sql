@@ -180,44 +180,44 @@ SELECT
     f.fulfilment_source,
     f.cancellation_reason,
     f.payment_mode,
-    CAST(tds_rate AS FLOAT) AS tds_rate,
-    CAST(VAT_Rate AS FLOAT) AS VAT_Rate,
-    CAST(CGST_Rate AS FLOAT) AS CGST_Rate,
-    CAST(IGST_Rate AS FLOAT) AS IGST_Rate,
-    CAST(CST_Amount AS FLOAT) AS CST_Amount,
-    CASE WHEN TDS_Amount <> 'NA' THEN CAST(TDS_Amount AS FLOAT) ELSE NULL END AS TDS_Amount, 
-    CAST(VAT_Amount AS FLOAT) AS VAT_Amount,
-    CAST(CGST_Amount AS FLOAT) AS CGST_Amount,
-    CAST(IGST_Amount AS FLOAT) AS IGST_Amount,
-    CAST(Type_of_tax AS FLOAT) AS Type_of_tax,
-    CASE WHEN Usual_Price <> 'NA' AND Usual_Price <> 'false' THEN CAST(Usual_Price AS FLOAT) ELSE NULL END AS Usual_Price,
+    TRY_CAST(tds_rate AS FLOAT) AS tds_rate,
+    TRY_CAST(VAT_Rate AS FLOAT) AS VAT_Rate,
+    TRY_CAST(CGST_Rate AS FLOAT) AS CGST_Rate,
+    TRY_CAST(IGST_Rate AS FLOAT) AS IGST_Rate,
+    TRY_CAST(CST_Amount AS FLOAT) AS CST_Amount,
+    CASE WHEN TDS_Amount <> 'NA' THEN TRY_CAST(TDS_Amount AS FLOAT) ELSE NULL END AS TDS_Amount, 
+    TRY_CAST(VAT_Amount AS FLOAT) AS VAT_Amount,
+    TRY_CAST(CGST_Amount AS FLOAT) AS CGST_Amount,
+    TRY_CAST(IGST_Amount AS FLOAT) AS IGST_Amount,
+    TRY_CAST(Type_of_tax AS FLOAT) AS Type_of_tax,
+    CASE WHEN Usual_Price <> 'NA' AND Usual_Price <> 'false' THEN TRY_CAST(Usual_Price AS FLOAT) ELSE NULL END AS Usual_Price,
     Seller_GSTIN,
-    ABS(COALESCE(CAST(Price_after_discount__Price_before_discount_Total_discount AS FLOAT), 0)) AS line_item_sales,
-    ABS(COALESCE(CAST(Shipping_Charges AS FLOAT), 0)) AS shipping_price,
-    ABS(COALESCE(CAST(Item_Quantity AS FLOAT), 0)) AS quantity,
-    ABS(COALESCE(CAST(Total_TCS_Deducted AS FLOAT), 0)) AS tax,
+    ABS(COALESCE(TRY_CAST(Price_after_discount__Price_before_discount_Total_discount AS FLOAT), 0)) AS line_item_sales,
+    ABS(COALESCE(TRY_CAST(Shipping_Charges AS FLOAT), 0)) AS shipping_price,
+    ABS(COALESCE(TRY_CAST(Item_Quantity AS FLOAT), 0)) AS quantity,
+    ABS(COALESCE(TRY_CAST(Total_TCS_Deducted AS FLOAT), 0)) AS tax,
 
     ABS(
-        COALESCE(CAST(Price_after_discount__Price_before_discount_Total_discount AS FLOAT), 0) 
+        COALESCE(TRY_CAST(Price_after_discount__Price_before_discount_Total_discount AS FLOAT), 0) 
         / 
-        NULLIF((COALESCE(CAST(Price_after_discount__Price_before_discount_Total_discount AS FLOAT), 0) + COALESCE(CAST(Total_TCS_Deducted AS FLOAT), 0)), 0)
+        NULLIF((COALESCE(TRY_CAST(Price_after_discount__Price_before_discount_Total_discount AS FLOAT), 0) + COALESCE(TRY_CAST(Total_TCS_Deducted AS FLOAT), 0)), 0)
     ) AS overall_tax_rate,
 
-    ABS(COALESCE(CAST(Total_Discount AS FLOAT), 0)) AS discount,
+    ABS(COALESCE(TRY_CAST(Total_Discount AS FLOAT), 0)) AS discount,
 
     (
-        ABS(COALESCE(CAST(Total_Discount AS FLOAT), 0)) 
+        ABS(COALESCE(TRY_CAST(Total_Discount AS FLOAT), 0)) 
         / 
-        NULLIF((1 - (ABS(COALESCE(CAST(Total_TCS_Deducted AS FLOAT), 0)) / NULLIF((ABS(COALESCE(CAST(Total_TCS_Deducted AS FLOAT), 0)) + ABS(COALESCE(CAST(Price_after_discount__Price_before_discount_Total_discount AS FLOAT), 0))), 0))), 0)
+        NULLIF((1 - (ABS(COALESCE(TRY_CAST(Total_TCS_Deducted AS FLOAT), 0)) / NULLIF((ABS(COALESCE(TRY_CAST(Total_TCS_Deducted AS FLOAT), 0)) + ABS(COALESCE(TRY_CAST(Price_after_discount__Price_before_discount_Total_discount AS FLOAT), 0))), 0))), 0)
     ) AS discount_before_tax,
 
     (
-        ABS(COALESCE(CAST(Price_after_discount__Price_before_discount_Total_discount AS FLOAT), 0)) 
+        ABS(COALESCE(TRY_CAST(Price_after_discount__Price_before_discount_Total_discount AS FLOAT), 0)) 
         - 
-        (ABS(COALESCE(CAST(Total_Discount AS FLOAT), 0)) / NULLIF((1 - (ABS(COALESCE(CAST(Total_TCS_Deducted AS FLOAT), 0)) / NULLIF((ABS(COALESCE(CAST(Total_TCS_Deducted AS FLOAT), 0)) + ABS(COALESCE(CAST(Price_after_discount__Price_before_discount_Total_discount AS FLOAT), 0))), 0))), 0))
+        (ABS(COALESCE(TRY_CAST(Total_Discount AS FLOAT), 0)) / NULLIF((1 - (ABS(COALESCE(TRY_CAST(Total_TCS_Deducted AS FLOAT), 0)) / NULLIF((ABS(COALESCE(TRY_CAST(Total_TCS_Deducted AS FLOAT), 0)) + ABS(COALESCE(TRY_CAST(Price_after_discount__Price_before_discount_Total_discount AS FLOAT), 0))), 0))), 0))
     ) AS gross_sales_before_tax,
 
-    ABS(COALESCE(CAST(Price_after_discount__Price_before_discount_Total_discount AS FLOAT), 0)) AS total_sales,
+    ABS(COALESCE(TRY_CAST(Price_after_discount__Price_before_discount_Total_discount AS FLOAT), 0)) AS total_sales,
     'Flipkart Order' AS Order_Channel,
     Beneficiary_Name AS name,
     CAST(NULL AS VARCHAR) AS email,
