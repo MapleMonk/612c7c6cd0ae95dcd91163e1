@@ -50,7 +50,7 @@ WITH SKU_MASTER AS (
             ELSE UPPER(IM.brand)
         END AS Brand,
 
-        cast(parse_date('%d/%m/%Y',live_date) as date) as sku_live_date,
+        sku_live_date,
 
         ROW_NUMBER() OVER (
             PARTITION BY
@@ -91,10 +91,11 @@ WITH SKU_MASTER AS (
                 qualify row_number() over (partition by upper(sku_code) order by nullif(trim(url),'') desc)=1) image
     on lower(image.sku) = LOWER(TRIM(PL.SKU_Code)) 
 
-    left join (select *
+    left join (select upper(trim(vendorskucode)) as vendorskucode,
+                      cast(parse_date('%d/%m/%Y',live_date) as date) as sku_live_date,
                from maplemonk.gs_sku_live_date
                qualify row_number() over (partition by upper(trim(vendorskucode)) order by 1)=1) l
-        on lower(trim(VendorSkuCode)) = LOWER(TRIM(PL.SKU_Code)) 
+        on lower(trim(VendorSkuCode)) = split(LOWER(TRIM(PL.SKU_Code)),'_')[offset(0)]
 
     WHERE PL.Status_Code = 'LINKED'
 )
