@@ -51,6 +51,7 @@ WITH SKU_MASTER AS (
         END AS Brand,
 
         sku_live_date,
+        myntra_style_id,
 
         ROW_NUMBER() OVER (
             PARTITION BY
@@ -92,6 +93,7 @@ WITH SKU_MASTER AS (
     on lower(image.sku) = LOWER(TRIM(PL.SKU_Code)) 
 
     left join (select upper(trim(vendorskucode)) as vendorskucode,
+                      upper(trim(Myntra_Style_ID)) as myntra_style_id,
                       cast(parse_date('%d/%m/%Y',live_date) as date) as sku_live_date,
                from maplemonk.gs_sku_live_date
                qualify row_number() over (partition by upper(trim(vendorskucode)) order by 1)=1) l
