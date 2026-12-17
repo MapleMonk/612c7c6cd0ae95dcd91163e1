@@ -289,7 +289,7 @@ select b.customer_id
                          end::int as Days_in_Shipment
 	
     ,b.shopify_acquisition_date AS ACQUSITION_DATE
-    ,b.SKU_CODE
+    ,b.SKU_CODE as commonsku
     ,UPPER(b.PRODUCT_NAME_FINAL) PRODUCT_NAME_FINAL
     ,UPPER(b.PRODUCT_CATEGORY) PRODUCT_CATEGORY
     ,upper(b.PRODUCT_SUB_CATEGORY) PRODUCT_SUB_CATEGORY
@@ -406,7 +406,7 @@ select
 			when lower(coalesce( shipmap.final_shipping_status,EEFI.shipping_status)) in ('in transit', 'shipment created') then datediff(day,date(afi.ORDER_TIMESTAMP), getdate())
                          end::int as Days_in_Shipment
     ,NULL AS ACQUSITION_DATE
-    ,coalesce(afi.SKU,eefi.SKU) as SKU_CODE
+    ,null as commonsku
     ,UPPER(AFI.PRODUCT_NAME_FINAL) PRODUCT_NAME_FINAL
     ,UPPER(AFI.PRODUCT_CATEGORY) PRODUCT_CATEGORY
     ,upper(AFI.PRODUCT_SUB_CATEGORY) PRODUCT_SUB_CATEGORY
@@ -492,7 +492,7 @@ select
     ,NULL as ACQUISITION_PRODUCT
     ,Days_in_shipment AS DAYS_IN_SHIPMENT
     ,NULL AS ACQUSITION_DATE
-    ,SKU::VARCHAR(16777216) as SKU_CODE
+    ,b.commonsku
     ,upper(mapped_product_name)::VARCHAR(16777216) as PRODUCT_NAME_FINAL
     ,upper(mapped_category)::VARCHAR(16777216) as PRODUCT_CATEGORY
     ,upper(mapped_sub_category) as PRODUCT_SUB_CATEGORY
@@ -572,7 +572,7 @@ SELECT
     NULL AS ACQUISITION_PRODUCT,
     NULL AS Days_in_Shipment,
     NULL AS ACQUISITION_DATE,
-    ASIN::VARCHAR(16777216) AS SKU_CODE,
+    null AS commonsku,
     mapped_product_name::VARCHAR(16777216) as product_name_final,
     mapped_category::VARCHAR(16777216) as product_category,
     NULL AS PRODUCT_SUB_CATEGORY,
@@ -650,7 +650,7 @@ SELECT
             THEN DATEDIFF(day, fi.ORDER_date::DATE, CURRENT_DATE())
     END AS Days_in_Shipment,
     NULL::DATE AS ACQUISITION_D,
-    COALESCE(fi.SKU, UFI.PRODUCT_ID) AS SKU_CODE,
+    fi.commonsku,
     UPPER(fi.SKU_Map_Product_Name) AS PRODUCT_NAME_FINAL,
     PRODUCT_CATEGORY,
     NULL::VARCHAR AS PRODUCT_SUB_CATEGORY,
@@ -718,7 +718,7 @@ SELECT
     NULL AS EMAIL,
     NULL AS SHIPPING_LAST_UPDATE_DATE,
     sku_number AS SKU,
-    NULL AS PRODUCT_ID,
+    sku_number AS PRODUCT_ID,
     Product_name AS PRODUCT_NAME,
     NULL AS CURRENCY,
     CITY AS city_raw,
@@ -752,7 +752,7 @@ SELECT
     NULL AS ACQUISITION_PRODUCT,
     NULL AS days_in_shipment,
     NULL AS ACQUISITION_DATE,
-    sku_number AS sku_code,
+    commonsku,
     Product_name AS PRODUCT_NAME_FINAL,
     product_category AS PRODUCT_CATEGORY,
     sub_category AS PRODUCT_SUB_CATEGORY,
@@ -816,7 +816,7 @@ SELECT
     NULL AS ACQUISITION_PRODUCT,
     NULL AS days_in_shipment,
     NULL AS ACQUISITION_DATE,
-    m.commonsku AS sku_code,
+    m.commonsku,
     m.PRODUCT_NAME_FINAL,
     m.category AS PRODUCT_CATEGORY,
     null AS PRODUCT_SUB_CATEGORY,
