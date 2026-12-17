@@ -401,9 +401,12 @@ sdj.SO_NUMBER                     AS "Display Sales Order Code",
 uc."EMAIL ID"                       AS "Notification Email",
 NULL                              AS "Notification Mobile",
 1                                 AS "COD*",
-CASE WHEN UPPER(TRIM(sdj.FACILITY)) = 'SAPL-NORTH-TAURU'
-     THEN CONCAT(uc.CHANNEL, '_B2B')
-     ELSE uc.CHANNEL END          AS "Channel",
+
+CASE
+    WHEN UPPER(TRIM(sdj.FACILITY)) = 'SAPL-NORTH-TAURU' THEN CONCAT(uc.CHANNEL, '_B2B')   
+    WHEN UPPER(TRIM(sdj.FACILITY)) IN ('SAPL-WH1', 'SAPL-WH2') THEN CONCAT(uc.CHANNEL, '_B2C')   
+    ELSE uc.CHANNEL
+END                               AS "Channel",
 NULL                              AS "Priority",
 uc."STORE CODE"                     AS "Shipping Address Id",
 uc."Shipping Address Name"         AS "Shipping Address Name",
