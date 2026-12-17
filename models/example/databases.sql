@@ -191,12 +191,12 @@ in_transit_raw as (
 latest_inventory as (
 select *
 from maplemonk.unicommerce_get_inventory_snapshot
+where upper(facility) not in ('HYUMAN_HYD','HYUMAN_BLR','HYUMAN_MUM','HYUMAN_GGN','HYUMAN_HYD')
 qualify row_number() over (partition by facility,skuCode order by DATETIME(TIMESTAMP(timestamp), 'Asia/Kolkata') desc) = 1
 ),
 
 child_inv as (
   select c.raw_sku,
-         sum(case when upper(facility) in ('HYUMAN_HYD','HYUMAN_BLR','HYUMAN_MUM','HYUMAN_GGN','HYUMAN_HYD') then cast(inventory as int64) * c.raw_sku_qty else 0 end)  as sr_inventory,
          sum(ifnull(cast(inventory as int64),0) * c.raw_sku_qty) as current_inventory,
 	from latest_inventory   i
   left join sku_child_mapping c
