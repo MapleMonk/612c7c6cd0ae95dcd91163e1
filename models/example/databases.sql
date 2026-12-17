@@ -250,7 +250,7 @@ select b.customer_id
     ,b.QUANTITY
 	,b.GROSS_SALES_BEFORE_TAX AS GROSS_SALES_BEFORE_TAX
     ,b.DISCOUNT AS DISCOUNT
-    ,b.TAX
+    ,c.TAX
 	,b.SHIPPING_PRICE
     ,b.TOTAL_SALES AS SELLING_PRICE
 	
@@ -377,7 +377,7 @@ select
     ,afi.QUANTITY
     ,ifnull(TOTAL_SALES,0)-ifnull(afi.tax,0)+ifnull(DISCOUNT_BEFORE_TAX,0) AS GROSS_SALES_BEFORE_TAX
     ,DISCOUNT_BEFORE_TAX AS DISCOUNT
-    ,afi.TAX
+    ,eefi.TAX
     ,afi.SHIPPING_PRICE
     ,TOTAL_SALES AS SELLING_PRICE
     ,upper(EEFI.order_status) as OMS_order_status
@@ -765,7 +765,7 @@ SELECT
     m.quantity AS QUANTITY,
     m.Selling_price AS gross_sales_before_tax,
     m.DISCOUNT,
-    m.tax_recovery AS TAX,
+    eefi.tax AS TAX,
     m.shipping_charge AS SHIPPING_PRICE,
     m.selling_price AS SELLING_PRICE,
     eefi.order_status AS OMS_ORDER_STATUS,
@@ -1096,7 +1096,8 @@ select
         ,sum(RETURN_TAX) TOTAL_RETURN_TAX
         ,sum(RETURN_AMOUNT_WITHOUT_TAX) TOTAL_RETURN_AMOUNT_EXCL_TAX
         from JLT_DB.MAPLEMONK.JLT_DB_UNICOMMERCE_RETURNS_FACT_ITEMS
-        group by 1,2,3;
+        group by 1,2,3
+;
 {% endraw %}{% endset %}
 {{ config(
     materialized='table',
