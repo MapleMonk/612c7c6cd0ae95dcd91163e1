@@ -296,7 +296,11 @@ select b.customer_id
     ,upper(c.warehouse_name) WAREHOUSE
     ,coalesce(b.pincode,d.pincode,c.pincode)::varchar as pincode           
     ,coalesce(c.source_pincode,null) as source_pincode
-	
+	,b.mrp
+    ,b.product_image_url
+    ,b.color
+    ,b.size
+    ,b.cogs
 from  JLT_DB.MAPLEMONK.JLT_DB_SHOPIFY_FACT_ITEMS b
 
 left join (select * from
@@ -409,6 +413,11 @@ select
     ,upper(EEFI.warehouse_name) WAREHOUSE
     ,coalesce(AFI.pincode,EEFI.pincode)::varchar as pincode                
     ,coalesce(EEFI.source_pincode,null) as source_pincode
+    ,null as mrp
+    ,null as product_image_url
+    ,null as color
+    ,null as size
+    ,null as cogs
 from  JLT_DB.MAPLEMONK.JLT_DB_AMAZON_FACT_ITEMS AFI
 	
 	left join (select * from
@@ -490,6 +499,11 @@ select
     ,upper(WAREHOUSE_NAME) WAREHOUSE
     ,pincode::varchar AS pincode                                         
     ,coalesce(b.source_pincode,null) as source_pincode
+    ,b.mrp
+    ,b.product_image_url
+    ,b.color
+    ,b.size
+    ,b.cogs
 from  JLT_DB.MAPLEMONK.JLT_DB_EasyEcom_FACT_ITEMS b
 left join (
             select * 
@@ -559,14 +573,18 @@ SELECT
     NULL AS Days_in_Shipment,
     NULL AS ACQUISITION_DATE,
     ASIN::VARCHAR(16777216) AS SKU_CODE,
-    product_name::VARCHAR(16777216) as product_name_final,
-    category::VARCHAR(16777216) as product_category,
+    mapped_product_name::VARCHAR(16777216) as product_name_final,
+    mapped_category::VARCHAR(16777216) as product_category,
     NULL AS PRODUCT_SUB_CATEGORY,
     'AMAZON VC' AS WAREHOUSE,
     NULL AS pincode,
-    NULL AS source_pincode
-
-  FROM JLT_DB.MAPLEMONK.JLT_DB_AMAZON_VENDOR_PARTNER_SALES 
+    NULL AS source_pincode,
+    sku_mrp,
+    product_image_url,
+    color,
+    size,
+    cost
+  FROM JLT_DB.MAPLEMONK.JLT_DB_AMAZON_VENDOR_PARTNER_SALES
 
   UNION ALL 
 
@@ -634,12 +652,17 @@ SELECT
     NULL::DATE AS ACQUISITION_D,
     COALESCE(fi.SKU, UFI.PRODUCT_ID) AS SKU_CODE,
     UPPER(fi.SKU_Map_Product_Name) AS PRODUCT_NAME_FINAL,
-    NULL::VARCHAR AS PRODUCT_CATEGORY,
+    PRODUCT_CATEGORY,
     NULL::VARCHAR AS PRODUCT_SUB_CATEGORY,
     
     UPPER(UFI.warehouse_name) AS WAREHOUSE,
     COALESCE(fi.pincode, UFI.pincode)::VARCHAR AS pincode,                 
-    NULL::VARCHAR AS source_pincode
+    NULL::VARCHAR AS source_pincode,
+    fi.mrp,
+    fi.product_image_url,
+    fi.color,
+    fi.size,
+    fi.cogs
 
 FROM JLT_DB.MAPLEMONK.JLT_flipkart_fact_items fi
 
@@ -735,7 +758,12 @@ SELECT
     sub_category AS PRODUCT_SUB_CATEGORY,
     concat(upper(city),'-ZEPTO') AS warehouse,
     NULL AS pincode,
-    NULL AS source_pincode
+    NULL AS source_pincode,
+    null as sku_mrp,
+    null as product_image_url,
+    null as color,
+    null as size,
+    null as cost
 
 FROM JLT_DB.MAPLEMONK.JLT_zepto_fact_items
 
@@ -794,7 +822,12 @@ SELECT
     null AS PRODUCT_SUB_CATEGORY,
     coalesce(cast(m.warehouse_id as string),eefi.warehouse_name) AS warehouse,
     ZIPCODE::VARCHAR AS pincode,                                           
-    NULL AS source_pincode
+    NULL AS source_pincode,
+    null as sku_mrp,
+    null as product_image_url,
+    null as color,
+    null as size,
+    null as cost
 
 FROM JLT_DB.MAPLEMONK.JLT_DB_MYNTRA_ORDERS_FACT_ITEMS m
 
