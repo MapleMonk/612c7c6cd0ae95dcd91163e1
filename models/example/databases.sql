@@ -752,7 +752,7 @@ SELECT
     NULL AS ACQUISITION_PRODUCT,
     NULL AS days_in_shipment,
     NULL AS ACQUISITION_DATE,
-    commonsku,
+    NULL AS commonsku,
     Product_name AS PRODUCT_NAME_FINAL,
     product_category AS PRODUCT_CATEGORY,
     sub_category AS PRODUCT_SUB_CATEGORY,
