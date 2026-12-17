@@ -607,6 +607,8 @@ select fi.*
   ,p.mrp * quantity as mrp
   ,p.cogs
   ,p.product_image_url
+  ,p.size
+  ,p.color
 from JLT_DB.MAPLEMONK.JLT_DB_SHOPIFY_FACT_ITEMS_INTERMEDIATE fi
 left join (select * 
             from (select commonsku skucode, 
