@@ -30,8 +30,7 @@ SELECT
     NULL AS STATE,
     NULL AS ORDER_STATUS,
     case when len(trim(order_date)) = 9 then TRY_TO_DATE(TRIM(ORDER_DATE), 'MM/DD/YY') 
-         else TRY_TO_DATE(TRIM(ORDER_DATE), 'MM/DD/YYYY') end AS ORDER_DATE_test,
-    order_date,
+         else TRY_TO_DATE(TRIM(ORDER_DATE), 'MM/DD/YYYY') end AS ORDER_DATE,
     Cast(a."Sold Qty" as INT) AS QUANTITY,
     TRY_TO_DOUBLE(REPLACE(a.gmv, ',', '')) AS GROSS_SALES_BEFORE_TAX,
     NULL AS DISCOUNT,
