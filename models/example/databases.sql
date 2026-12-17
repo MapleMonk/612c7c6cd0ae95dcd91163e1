@@ -151,7 +151,7 @@ create or replace table  JLT_DB.MAPLEMONK.JLT_DB_EasyEcom_FACT_ITEMS as
             upper(p.category) as mapped_Category,
             upper(p.size) as size,
             p.color,
-            p.mrp,
+            p.mrp * suborder_quantity as mrp,
             p.cogs,
             p.tax_rate as sku_tax_rate,
             p.product_image_url,
