@@ -78,6 +78,7 @@ ccogs_invoice AS (
           ,coalesce(fsm.Brand,ofsm.Brand) AS Brand
           ,SKU
           ,sc.COMMONSKU
+          ,sc.Product_Bucket
           ,upper(coalesce(PRODUCT_CATEGORY,msc.category)) as CATEGORY_PRE
           ,PRODUCT_SUB_CATEGORY
           ,sc.PRODUCT_TYPE
@@ -867,6 +868,7 @@ Invoice_Code,
 SKU,
 SALEORDERITEMCODE,
 COMMONSKU,
+Product_Bucket,
 CATEGORY_PRE,
 PRODUCT_SUB_CATEGORY,
 PRODUCT_TYPE,
@@ -953,6 +955,7 @@ CAST(null as string) AS Invoice_Code,
 SKU,
 cast(null as string) as SALEORDERITEMCODE,
 sku_code as COMMONSKU,
+Product_Bucket,
 cast(null as string) as CATEGORY_PRE,
 PRODUCT_SUB_CATEGORY,
 PRODUCT_TYPE,
@@ -1071,6 +1074,7 @@ group by 1,2,3,4
 
 select fi.*
   ,coalesce(p.commonsku,p1.commonsku) AS SKU_CODE
+  ,pb.Product_Bucket AS Product_Bucket
   ,Upper(coalesce(p.name,p1.name)) as PRODUCT_NAME_Final
   ,upper(coalesce(p.Brand,p1.Brand)) AS Brand
   ,coalesce(Upper(p.CATEGORY),p1.CATEGORY) AS Product_Category
@@ -1126,6 +1130,14 @@ left join (select *
                         where rw = 1
                 )p1 
   on lower(replace(fi.sku,' ','')) = lower(replace(p1.skucode,' ',''))
+
+left join (
+    select lower(commonsku) as commonsku_key, max(Product_Bucket) as Product_Bucket
+    from zouk-wh.maplemonk.final_sku_master
+    where commonsku is not null and commonsku != ''
+    group by 1
+) pb
+  on lower(coalesce(p.commonsku,p1.commonsku)) = pb.commonsku_key
 
 
 LEFT JOIN (select * 
@@ -1274,6 +1286,7 @@ select
   cast(null as string) SKU,
   cast(null as string) SALEORDERITEMCODE,
   cast(null as string) COMMONSKU,
+  cast(null as string) Product_Bucket,
   cast(null as string) CATEGORY_PRE,
   cast(null as string) PRODUCT_SUB_CATEGORY,
   cast(null as string) PRODUCT_TYPE,
