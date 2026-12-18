@@ -772,17 +772,22 @@ END AS cod_verification_status
         when lower(tags) like 'return' then 'Return'
         when lower(tags) like 'exchange' then 'Exchange' 
     else pre_order_status end  AS order_status 
+  ,coalesce(p.Product_Bucket,p1.Product_Bucket) as Product_Bucket   
 
 from zouk-wh.maplemonk.zouk_SHOPIFY_FACT_ITEMS_INTERMEDIATE fi
 left join (select * 
-                        from (select marketplace_sku skucode, name,brand, category, sub_category, category_code, collection, print, PRODUCT_TYPE, commonsku, BAU_OFFLINE, BAU_ONLINE, TAX_RATE, row_number() over (partition by lower(replace(marketplace_sku,' ','')) order by length(ifnull(Category_Code,'')) desc ) rw 
+                        from (select marketplace_sku skucode, name,brand, category, sub_category, category_code, collection, print, PRODUCT_TYPE, commonsku, BAU_OFFLINE, BAU_ONLINE, TAX_RATE,
+                                   Product_Bucket,   
+                                   row_number() over (partition by lower(replace(marketplace_sku,' ','')) order by length(ifnull(Category_Code,'')) desc ) rw 
                                    from zouk-wh.maplemonk.final_sku_master)
                         where rw = 1
                 )    p 
   on lower(replace(fi.sku,' ','')) = lower(replace(p.skucode,' ',''))
 
 left join (select * 
-                        from (select Channel_Product_Id skucode, name,brand, category, sub_category, category_code, collection, print, PRODUCT_TYPE, commonsku, BAU_OFFLINE, BAU_ONLINE, TAX_RATE, row_number() over (partition by lower(replace(Channel_Product_Id,' ','')) order by length(ifnull(Category_Code,'')) desc) rw 
+                        from (select Channel_Product_Id skucode, name,brand, category, sub_category, category_code, collection, print, PRODUCT_TYPE, commonsku, BAU_OFFLINE, BAU_ONLINE, TAX_RATE,
+                                   Product_Bucket,   
+                                   row_number() over (partition by lower(replace(Channel_Product_Id,' ','')) order by length(ifnull(Category_Code,'')) desc) rw 
                                    from zouk-wh.maplemonk.final_sku_master)
                         where rw = 1
                 )p1 
@@ -983,7 +988,6 @@ LEFT JOIN (
             WHEN LOWER(Utm_Source) LIKE '%kwik%' THEN "Kwikengage Journey"
             WHEN LOWER(Utm_Source) LIKE '%nector%' THEN "Nector"
             WHEN LOWER(Utm_Source) LIKE '%judgeme%' THEN 'Judgeme'
-            WHEN LOWER(Utm_Source) LIKE '%moengage%' THEN 'MoEngage'
             ELSE 'Unowned' END AS GK_Source,
         CASE 
           WHEN LOWER(Utm_Source) LIKE '%kwik%' AND LOWER(Utm_Campaign) LIKE '_vc_%' THEN 'Add To Cart - VC'
@@ -1018,7 +1022,6 @@ LEFT JOIN (
             WHEN LOWER(Utm_Source) LIKE '%kwik%' THEN "Kwikengage Journey"
             WHEN LOWER(Utm_Source) LIKE '%nector%' THEN "Nector"
             WHEN LOWER(Utm_Source) LIKE '%judgeme%' THEN 'Judgeme'
-            WHEN LOWER(Utm_Source) LIKE '%moengage%' THEN 'MoEngage'
             ELSE 'Unowned' END AS GK_Source,
         Utm_Campaign,
         Utm_Campaign As Campaign,
