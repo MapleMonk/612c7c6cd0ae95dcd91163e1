@@ -76,7 +76,7 @@ cod_reports_union as
 
    union all
 
-  select 'BlueDart' as courier_source,
+  (select 'BlueDart' as courier_source,
          upper(trim(CRTOAWBNO)) as awb,
          split(CCRCRDREF,'_')[offset(0)] as order_number,
          case when trim(ifnull(Receipt_date, '')) = '' then null else cast(parse_date('%d/%m/%y', Receipt_Date) as date) end as disbursement_date,
@@ -86,6 +86,25 @@ cod_reports_union as
   qualify row_number() over (partition by upper(trim(CRTOAWBNO)),
                                           split(CCRCRDREF,'_')[offset(0)] 
                             order by 2 desc, 1 desc) = 1
+  union all
+
+  select 'BlueDart' as courier_source,
+         upper(trim(AwbNo)) as awb,
+         split(coalesce(Order_ID,json_extract_scalar(_ab_additional_properties,'$.CustOrderRefNo')),'_')[offset(0)] as order_number,
+         PARSE_DATE('%d_%m_%y', REGEXP_EXTRACT(_ab_source_file_url, r'/(\d{2}_\d{2}_\d{2})\s')) as disbursement_date,
+         coalesce(case when trim(ifnull(nullif(Amount,'-'),'')) = '' then null 
+                       else cast(replace(replace(replace(Amount,'(',''),')',''),',','') as float64) end
+                       ,
+                       cast(replace(json_extract_scalar(_ab_additional_properties,'$.CustPayAmt'),',','') as float64)) as order_value,
+         coalesce(case when trim(ifnull(nullif(Amount,'-'),'')) = '' then null 
+                       else cast(replace(replace(replace(Amount,'(',''),')',''),',','') as float64) end
+                       ,
+                       cast(replace(json_extract_scalar(_ab_additional_properties,'$.CustPayAmt'),',','') as float64)) as cod_amount_paid 
+  from maplemonk.s3_bluedart_weekly_cod_disbursement_data 
+  qualify row_number() over (partition by upper(trim(AwbNo)),
+                                          split(Order_ID,'_')[offset(0)] 
+                            order by 2 desc, 1 desc) = 1
+  )
 ),
 
 cod_reports_dedup as (
