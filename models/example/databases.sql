@@ -289,7 +289,8 @@ THEN LEAST(SOCIALISTIC_ALLOCATED_UNITS, 3)
 when SIZES_MAPPED in ('30', '32', '34', '36', 'S', 'M', 'L', 'XL')
 THEN LEAST(6,SOCIALISTIC_ALLOCATED_UNITS)
 ELSE SOCIALISTIC_ALLOCATED_UNITS 
-END AS REPLEN_QTY
+END AS REPLEN_QTY,
+(UPPER(TRIM(SKU)) LIKE 'PP%') AS IS_PREPACK   
 from snitch_db.maplemonk.SRU_RPL_5_MARCH_26
 QUALIFY ROW_NUMBER() OVER (
         PARTITION BY SKU, branch_code, facility
@@ -316,7 +317,8 @@ SELECT
         WHEN CATEGORY = 'BELTS' AND PRODUCT_SIZE IN ('28', '30', '34', '38') THEN LEAST(ALLOCATED_QTY, 3)
         WHEN CATEGORY = 'BELTS' AND PRODUCT_SIZE IN ('32', '36', '40') THEN LEAST(6, ALLOCATED_QTY)
         ELSE ALLOCATED_QTY
-    END AS REPLEN_QTY
+    END AS REPLEN_QTY,
+    (UPPER(TRIM(COALESCE(SIZE_SKU_CODE, SKU_GROUP))) LIKE 'PP%') AS IS_PREPACK
 FROM snitch_db.maplemonk.OFFLINE_LONG_TAIL_REPLEN_7_26
 WHERE CATEGORY <> 'PERFUMES'
 ),
@@ -346,7 +348,20 @@ COST_PRICE_MAPPING AS (
         sku, 
         MAX(cost_price) AS cost_price
     FROM SNITCH_DB.MAPLEMONK.UC_FINAL_ITEM_MASTER
+    WHERE UPPER(sku) NOT LIKE 'PP%'
     GROUP BY 1
+
+    UNION ALL
+
+    
+    SELECT
+        p.sku,
+        MAX(c.cost_price) * COALESCE(TRY_TO_NUMBER(REGEXP_SUBSTR(p.sku, '^PP(\\d+)', 1, 1, 'i', 1)), 1) AS cost_price
+    FROM SNITCH_DB.MAPLEMONK.UC_FINAL_ITEM_MASTER p
+    LEFT JOIN SNITCH_DB.MAPLEMONK.UC_FINAL_ITEM_MASTER c
+      ON c.sku = p."Component Product Code"
+    WHERE UPPER(p.sku) LIKE 'PP%'
+    GROUP BY p.sku
 ),
 
 SO_number_prep AS (
@@ -354,13 +369,19 @@ SO_number_prep AS (
         r.*,
         LPAD(
             TO_VARCHAR(
-                COALESCE(m.order_name_max, 0) +
-                CASE r.facility
-                    WHEN 'SAPL-WH2'  THEN 10
-                    WHEN 'SAPL-WH1'  THEN 11
-                    WHEN 'SAPL-NORTH-TAURU' THEN 12
-                    ELSE 0
-                END
+                COALESCE(m.order_name_max, 0)  
+               
+                + DENSE_RANK() OVER (
+                    PARTITION BY r.branch_code
+                    ORDER BY CASE r.facility
+                                 WHEN 'SAPL-WH2'  THEN 1
+                                 WHEN 'SAPL-WH1'  THEN 2
+                                 WHEN 'SAPL-NORTH-TAURU' THEN 3
+                                 ELSE 4
+                             END,
+                             r.facility,
+                             r.IS_PREPACK
+                )
             ), 5, '0'
         ) AS so_number_5d
     FROM replen_5_output r
@@ -403,8 +424,9 @@ NULL                              AS "Notification Mobile",
 1                                 AS "COD*",
 
 CASE
+    WHEN sdj.IS_PREPACK THEN CONCAT(uc.CHANNEL, '_B2B')                                  
     WHEN UPPER(TRIM(sdj.FACILITY)) = 'SAPL-NORTH-TAURU' THEN CONCAT(uc.CHANNEL, '_B2B')   
-    WHEN UPPER(TRIM(sdj.FACILITY)) IN ('SAPL-WH1', 'SAPL-WH2') THEN CONCAT(uc.CHANNEL, '_B2C')   
+    WHEN UPPER(TRIM(sdj.FACILITY)) IN ('SAPL-WH1', 'SAPL-WH2') THEN uc.CHANNEL   
     ELSE uc.CHANNEL
 END                               AS "Channel",
 NULL                              AS "Priority",
@@ -455,7 +477,7 @@ NULL                           AS "Order Date as dd/mm/yyyy hh:MM:ss",
 NULL                           AS "Channel Order Processing Date as dd/MM/yyyy hh:mm:ss",
 NULL                           AS "Shipping Provider",
 NULL                           AS "Tracking Number",
-sdj.REPLEN_QTY                 AS "Quantity",
+IFF(sdj.IS_PREPACK, 1, sdj.REPLEN_QTY) AS "Quantity",   
 NULL                           AS "Quantity In Combo",
 NULL                           AS "Prepaid Amount",
 NULL                           AS "Customer Code",
@@ -489,11 +511,13 @@ LEFT JOIN STORE_DETAILS_UC uc
 ON sdj.branch_code = uc."STORE CODE"
 ),
 
+
 SO_FILTER AS (
-    SELECT "Sales Order Code*", SUM("Quantity") AS total_qty
+    SELECT "Sales Order Code*",
+           SUM("Quantity" * COALESCE(TRY_TO_NUMBER(REGEXP_SUBSTR("Item SKU Code*", '^PP(\\d+)', 1, 1, 'i', 1)), 1)) AS total_units
     FROM FINAL_OUTPUT
     GROUP BY 1
-    HAVING SUM("Quantity") >= 15
+    HAVING total_units >= 15
 )
 
 SELECT *
