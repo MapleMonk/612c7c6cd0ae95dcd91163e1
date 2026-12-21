@@ -31,8 +31,30 @@ WITH combined_carts AS (
 
   SELECT
     CAST(id AS STRING) AS id,
-    DATETIME(`Created At`, 'Asia/Kolkata') AS parsed_created_at,
-    DATETIME(`Updated At`, 'Asia/Kolkata') AS parsed_updated_at,
+    CASE
+      WHEN EXTRACT(YEAR FROM `Created At` AT TIME ZONE 'UTC') < 100 THEN
+        DATETIME(
+          SAFE.DATE(
+            2000 + EXTRACT(DAY FROM `Created At` AT TIME ZONE 'UTC'),
+            EXTRACT(MONTH FROM `Created At` AT TIME ZONE 'UTC'),
+            EXTRACT(YEAR FROM `Created At` AT TIME ZONE 'UTC')
+          ),
+          TIME(`Created At`, 'UTC')
+        )
+      ELSE DATETIME(`Created At`, 'UTC')
+    END AS parsed_created_at,
+    CASE
+      WHEN EXTRACT(YEAR FROM `Updated At` AT TIME ZONE 'UTC') < 100 THEN
+        DATETIME(
+          SAFE.DATE(
+            2000 + EXTRACT(DAY FROM `Updated At` AT TIME ZONE 'UTC'),
+            EXTRACT(MONTH FROM `Updated At` AT TIME ZONE 'UTC'),
+            EXTRACT(YEAR FROM `Updated At` AT TIME ZONE 'UTC')
+          ),
+          TIME(`Updated At`, 'UTC')
+        )
+      ELSE DATETIME(`Updated At`, 'UTC')
+    END AS parsed_updated_at,
     CAST(NULL AS TIMESTAMP) AS email_ts,
     NULLIF(TRIM(`Customer Name`), '') AS customer_name,
     CAST(`Phone Number` AS STRING) AS phone_number,
