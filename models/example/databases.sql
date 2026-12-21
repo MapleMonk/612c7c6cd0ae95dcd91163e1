@@ -85,6 +85,21 @@ FROM daniel_klein_DB.maplemonk.DK_S3_AmazonOR_Sales a
      ) = 1
  ) gs
      ON TRIM(UPPER(a.sku)) = TRIM(UPPER(gs.MASTER_SKU))
+     
+    Qualify row_number() over (partition by TO_CHAR(CASE WHEN REGEXP_LIKE(TRIM(ORDER_DATE), '^[0-9]{2}-[A-Za-z]{3}-[0-9]{2}$')
+                                                            THEN TRY_TO_DATE(LEFT(TRIM(ORDER_DATE), 7) || '20' || RIGHT(TRIM(ORDER_DATE), 2), 'DD-MON-YYYY')
+                                                         WHEN REGEXP_LIKE(TRIM(ORDER_DATE), '^[0-9]{2}-[A-Za-z]{3}$')
+                                                            THEN TRY_TO_DATE(TRIM(ORDER_DATE) || '-2026', 'DD-MON-YYYY')
+                                                         ELSE COALESCE(
+                                                            TRY_TO_DATE(TRIM(ORDER_DATE), 'DD-MON-YYYY'),
+                                                            TRY_TO_DATE(TRIM(ORDER_DATE), 'YYYY-MM-DD'),
+                                                            TRY_TO_DATE(TRIM(ORDER_DATE), 'MM/DD/YYYY'),
+                                                            TRY_TO_DATE(TRIM(ORDER_DATE), 'DD/MM/YYYY'),  
+                                                            TRY_TO_DATE(TRIM(ORDER_DATE), 'DD-MM-YYYY')
+                                                        )
+                                                    END,
+                                                    'YYYY-MM-DD'
+                                                   ),a.sku order by 1 desc) = 1
 
 ;
 {% endraw %}{% endset %}
