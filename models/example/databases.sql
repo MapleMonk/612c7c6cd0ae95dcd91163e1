@@ -246,6 +246,243 @@ left join maplemonk.gs_raw_material_lead_time l
   on upper(trim(l.raw_sku)) = upper(c.raw_sku)
 
 ;
+
+CREATE OR REPLACE TABLE `maplemonk.hyuman_raw_sku_channel_drr_trend`
+PARTITION BY date
+CLUSTER BY channel, raw_sku AS
+
+WITH
+date_spine AS (
+  SELECT report_date
+  FROM UNNEST(
+    GENERATE_DATE_ARRAY(DATE_SUB(CURRENT_DATE(), INTERVAL 90 DAY), CURRENT_DATE())
+  ) AS report_date
+),
+
+daily_sales_base AS (
+  SELECT
+    Case when upper(marketplace) like '%MYNTRA%' then 'MYNTRA'
+     when upper(marketplace) like '%MEESHO%' then 'MEESHO'
+     when upper(marketplace) like '%SMYTTEN%' then 'SMYTTEN'
+     when upper(marketplace) like '%FIRSTCRY%' then 'FIRSTCRY'
+     when upper(marketplace) like '%FLIPKART%' then 'FLIPKART'
+     when upper(marketplace) like '%AMAZON%' then 'AMAZON'
+     else upper(marketplace)
+    end AS channel,
+    TRIM(UPPER(sku)) AS sku,
+    DATE(order_date) AS order_date,
+    SUM(units_sold) AS daily_units_sold
+  FROM `hyuman-wh.maplemonk.hyuman_drr_sales_consolidated_intermediate`
+  WHERE DATE(order_date) >= DATE_SUB(CURRENT_DATE(), INTERVAL 120 DAY)
+    AND DATE(order_date) < DATE_SUB(CURRENT_DATE(), INTERVAL 1 DAY)
+  GROUP BY 1, 2, 3
+),
+
+rolling_daily_sales AS (
+  SELECT
+    d.report_date,
+    s.channel,
+    s.sku,
+    s.order_date,
+    s.daily_units_sold
+  FROM date_spine d
+  JOIN daily_sales_base s
+    ON s.order_date >= DATE_SUB(DATE_SUB(d.report_date, INTERVAL 1 DAY), INTERVAL 28 DAY)
+   AND s.order_date <  DATE_SUB(d.report_date, INTERVAL 1 DAY)
+),
+
+
+sku_averages AS (
+  SELECT
+    report_date,
+    channel,
+    sku,
+    ROUND(
+      SAFE_DIVIDE(
+        SUM(daily_units_sold),
+        COUNT(DISTINCT CASE WHEN daily_units_sold <> 0 THEN order_date END)
+      ) / 2,
+      2
+    ) AS average
+  FROM rolling_daily_sales
+  GROUP BY 1, 2, 3
+),
+
+dynamic_drr AS (
+  SELECT
+    ds.report_date,
+    ds.channel,
+    ds.sku,
+    sa.average,
+    ROUND(
+      SAFE_DIVIDE(
+        SUM(
+          CASE
+            WHEN ds.order_date >= DATE_SUB(DATE_SUB(ds.report_date, INTERVAL 1 DAY), INTERVAL 7 DAY)
+             AND ds.order_date <  DATE_SUB(ds.report_date, INTERVAL 1 DAY)
+             AND ds.daily_units_sold >= sa.average
+            THEN ds.daily_units_sold
+            ELSE 0
+          END
+        ),
+        COUNT(
+          DISTINCT CASE
+            WHEN ds.order_date >= DATE_SUB(DATE_SUB(ds.report_date, INTERVAL 1 DAY), INTERVAL 7 DAY)
+             AND ds.order_date <  DATE_SUB(ds.report_date, INTERVAL 1 DAY)
+             AND ds.daily_units_sold <> 0
+             AND ds.daily_units_sold >= sa.average
+            THEN ds.order_date
+          END
+        )
+      ),
+      2
+    ) AS drr_7,
+    ROUND(
+      SAFE_DIVIDE(
+        SUM(
+          CASE
+            WHEN ds.order_date >= DATE_SUB(DATE_SUB(ds.report_date, INTERVAL 1 DAY), INTERVAL 14 DAY)
+             AND ds.order_date <  DATE_SUB(ds.report_date, INTERVAL 1 DAY)
+             AND ds.daily_units_sold >= sa.average
+            THEN ds.daily_units_sold
+            ELSE 0
+          END
+        ),
+        COUNT(
+          DISTINCT CASE
+            WHEN ds.order_date >= DATE_SUB(DATE_SUB(ds.report_date, INTERVAL 1 DAY), INTERVAL 14 DAY)
+             AND ds.order_date <  DATE_SUB(ds.report_date, INTERVAL 1 DAY)
+             AND ds.daily_units_sold <> 0
+             AND ds.daily_units_sold >= sa.average
+            THEN ds.order_date
+          END
+        )
+      ),
+      2
+    ) AS drr_14,
+    ROUND(
+      SAFE_DIVIDE(
+        SUM(
+          CASE
+            WHEN ds.order_date >= DATE_SUB(DATE_SUB(ds.report_date, INTERVAL 1 DAY), INTERVAL 28 DAY)
+             AND ds.order_date <  DATE_SUB(ds.report_date, INTERVAL 1 DAY)
+             AND ds.daily_units_sold >= sa.average
+            THEN ds.daily_units_sold
+            ELSE 0
+          END
+        ),
+        COUNT(
+          DISTINCT CASE
+            WHEN ds.order_date >= DATE_SUB(DATE_SUB(ds.report_date, INTERVAL 1 DAY), INTERVAL 28 DAY)
+             AND ds.order_date <  DATE_SUB(ds.report_date, INTERVAL 1 DAY)
+             AND ds.daily_units_sold <> 0
+             AND ds.daily_units_sold >= sa.average
+            THEN ds.order_date
+          END
+        )
+      ),
+      2
+    ) AS drr_28
+  FROM rolling_daily_sales AS ds
+  JOIN sku_averages AS sa
+    ON ds.report_date = sa.report_date
+   AND ds.channel = sa.channel
+   AND ds.sku = sa.sku
+  GROUP BY 1, 2, 3, 4
+),
+
+sku_drr AS (
+  SELECT
+    report_date,
+    channel,
+    sku,
+    average,
+    COALESCE(drr_7, 0) AS drr_7,
+    COALESCE(drr_14, 0) AS drr_14,
+    COALESCE(drr_28, 0) AS drr_28,
+    GREATEST(COALESCE(drr_7, 0), COALESCE(drr_14, 0), COALESCE(drr_28, 0)) AS max_drr,
+    (
+      COALESCE(drr_7, 0) * 0.3 + COALESCE(drr_14, 0) * 0.3 + COALESCE(drr_28, 0) * 0.4
+    ) AS weighted_avg_drr,
+    CASE
+      WHEN COALESCE(drr_7, 0) = 0 OR COALESCE(drr_14, 0) = 0
+      THEN GREATEST(COALESCE(drr_7, 0), COALESCE(drr_14, 0), COALESCE(drr_28, 0))
+      ELSE (
+        COALESCE(drr_7, 0) * 0.3 + COALESCE(drr_14, 0) * 0.3 + COALESCE(drr_28, 0) * 0.4
+      )
+    END AS final_drr
+  FROM dynamic_drr
+),
+
+offline_daily_sales AS (
+  SELECT
+    TRIM(data_source) AS channel,
+    TRIM(UPPER(sku)) AS sku,
+    DATE(order_date) AS order_date,
+    SUM(IFNULL(quantity, 0)) AS daily_quantity
+  FROM `maplemonk.hyuman_sales_consolidated`
+  WHERE order_date IS NOT NULL
+    AND (UPPER(order_status) NOT IN ('RETURNED', 'CANCELLED', 'RETURN REQUESTED', 'UNDELIVERED') OR order_status IS NULL)
+    AND (UPPER(oms_order_status) NOT IN ('CANCELLED', 'RETURN ON THE WAY', 'RETURN IN PROCESSING', 'RETURN DELIVERED', 'QUARANTINED') OR oms_order_status IS NULL)
+    AND (UPPER(shipping_status) NOT IN ('CANCELLED', 'RETURN_EXPECTED', 'RETURNED', 'RETURN_ACKNOWLEDGED', 'REFUNDED') OR shipping_status IS NULL)
+    AND data_source = 'UNIWARE B2B'
+    AND DATE(order_date) >= DATE_SUB(CURRENT_DATE(), INTERVAL 150 DAY)
+    AND DATE(order_date) < CURRENT_DATE()
+  GROUP BY 1, 2, 3
+),
+
+offline_drr AS (
+  SELECT
+    d.report_date,
+    o.channel,
+    o.sku,
+    SUM(o.daily_quantity) AS quantity,
+    ROUND(SUM(o.daily_quantity) / 60, 2) AS offline_drr
+  FROM date_spine d
+  JOIN offline_daily_sales o
+    ON o.order_date >= DATE_SUB(d.report_date, INTERVAL 59 DAY)
+   AND o.order_date <  d.report_date
+  GROUP BY 1, 2, 3
+),
+
+combined_sku_drr AS (
+  SELECT
+    COALESCE(s.report_date, o.report_date) AS report_date,
+    COALESCE(s.channel, o.channel) AS channel,
+    COALESCE(s.sku, o.sku) AS sku,
+    IFNULL(s.final_drr, 0) AS online_drr,
+    IFNULL(o.offline_drr, 0) AS offline_drr,
+    (IFNULL(s.final_drr, 0) + IFNULL(o.offline_drr, 0)) AS total_sku_drr
+  FROM sku_drr s
+  FULL OUTER JOIN offline_drr o
+    ON s.report_date = o.report_date
+   AND UPPER(s.channel) = UPPER(o.channel)
+   AND s.sku = o.sku
+),
+
+sku_child_mapping AS (
+  SELECT
+    TRIM(UPPER(sku_code)) AS sku_code,
+    TRIM(UPPER(raw_sku)) AS raw_sku,
+    TRIM(UPPER(raw_sku_name)) AS raw_sku_name,
+    CAST(Raw_SKU_Quantity AS INT64) AS raw_sku_qty
+  FROM `MapleMonk.GS_Child_SKU_to_raw_material`
+  QUALIFY ROW_NUMBER() OVER (
+    PARTITION BY TRIM(UPPER(sku_code)), TRIM(UPPER(raw_sku))
+    ORDER BY 1 DESC
+  ) = 1
+)
+
+SELECT
+  d.report_date AS date,
+  d.channel,
+  COALESCE(SPLIT(c.raw_sku, 'RAW')[SAFE_OFFSET(1)], c.raw_sku) AS raw_sku,
+  c.raw_sku_name,
+  ROUND(SUM(c.raw_sku_qty * ROUND(d.total_sku_drr, 2)), 2) AS raw_sku_drr
+FROM combined_sku_drr d
+INNER JOIN sku_child_mapping c
+  ON c.sku_code = d.sku
+GROUP BY 1, 2, 3, 4;
 {% endraw %}{% endset %}
 {{ config(
     materialized='table',
