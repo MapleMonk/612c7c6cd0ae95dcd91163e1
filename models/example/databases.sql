@@ -225,7 +225,7 @@ Insert into  JLT_DB.MAPLEMONK.shipment_status_mapping  values ('DELIVERED','Deli
                     ,('SHIPPED - OUT FOR DELIVERY','Out for delivery');
 
 
-create or replace table JLT_DB.MAPLEMONK.JLT_DB_sales_consolidated_intermediate as 
+create or replace table  JLT_DB.MAPLEMONK.JLT_DB_sales_consolidated_intermediate as 
     
 select b.customer_id
     ,upper(b.SHOP_NAME) SHOP_NAME
@@ -239,7 +239,7 @@ select b.customer_id
     ,b.EMAIL
     ,coalesce(b.shipping_status_update_date,c.shipping_last_update_date::datetime, d.shipping_last_update_date::datetime) AS SHIPPING_LAST_UPDATE_DATE
     ,b.SKU
-    ,b.PRODUCT_ID::varchar AS PRODUCT_ID                                   
+    ,b.PRODUCT_ID
     ,Upper(b.PRODUCT_NAME) PRODUCT_NAME
     ,b.CURRENCY
     ,Upper(b.CITY) As CITY
@@ -250,7 +250,7 @@ select b.customer_id
     ,b.QUANTITY
 	,b.GROSS_SALES_BEFORE_TAX AS GROSS_SALES_BEFORE_TAX
     ,b.DISCOUNT AS DISCOUNT
-    ,c.TAX
+    ,b.TAX
 	,b.SHIPPING_PRICE
     ,b.TOTAL_SALES AS SELLING_PRICE
 	
@@ -259,9 +259,9 @@ select b.customer_id
 	,upper(coalesce(shipmap.final_shipping_status,b.shipping_status, c.shipping_status,d.shipping_status)) FINAL_SHIPPING_STATUS
 
     ,b.LINE_ITEM_ID::varchar as SALEORDERITEMCODE
-    ,d.sales_order_item_id::varchar as SALES_ORDER_ITEM_ID                
+    ,d.sales_order_item_id as SALES_ORDER_ITEM_ID
 	
-	,coalesce(b.awb,c.awb,d.awb)::varchar AWB                              
+	,coalesce(b.awb,c.awb,d.awb) AWB
 	
 	,upper(replace(parse_json(GATEWAY)[0],'"','')) PAYMENT_GATEWAY
 	,upper(coalesce(c.payment_mode,d.payment_mode)) Payment_Mode
@@ -289,18 +289,14 @@ select b.customer_id
                          end::int as Days_in_Shipment
 	
     ,b.shopify_acquisition_date AS ACQUSITION_DATE
-    ,b.SKU_CODE as commonsku
+    ,b.SKU_CODE
     ,UPPER(b.PRODUCT_NAME_FINAL) PRODUCT_NAME_FINAL
     ,UPPER(b.PRODUCT_CATEGORY) PRODUCT_CATEGORY
     ,upper(b.PRODUCT_SUB_CATEGORY) PRODUCT_SUB_CATEGORY
     ,upper(c.warehouse_name) WAREHOUSE
-    ,coalesce(b.pincode,d.pincode,c.pincode)::varchar as pincode           
+    ,coalesce(b.pincode,d.pincode,c.pincode) as pincode
     ,coalesce(c.source_pincode,null) as source_pincode
-	,b.mrp
-    ,b.product_image_url
-    ,b.color
-    ,b.size
-    ,b.cogs
+	
 from  JLT_DB.MAPLEMONK.JLT_DB_SHOPIFY_FACT_ITEMS b
 
 left join (select * from
@@ -370,7 +366,7 @@ select
     ,coalesce(EEFI.EMAIL,AFI.EMAIL) AS EMAIL
     ,EEFI.shipping_last_update_date::datetime AS SHIPPING_LAST_UPDATE_DATE
     ,afi.SKU
-    ,afi.PRODUCT_ID::varchar AS PRODUCT_ID                                 
+    ,afi.PRODUCT_ID
     ,afi.PRODUCT_NAME
     ,afi.CURRENCY
     ,Upper(afi.CITY) CITY
@@ -381,15 +377,15 @@ select
     ,afi.QUANTITY
     ,ifnull(TOTAL_SALES,0)-ifnull(afi.tax,0)+ifnull(DISCOUNT_BEFORE_TAX,0) AS GROSS_SALES_BEFORE_TAX
     ,DISCOUNT_BEFORE_TAX AS DISCOUNT
-    ,eefi.TAX
+    ,afi.TAX
     ,afi.SHIPPING_PRICE
     ,TOTAL_SALES AS SELLING_PRICE
     ,upper(EEFI.order_status) as OMS_order_status
     ,upper(EEFI.shipping_status) AS SHIPPING_STATUS
     ,upper(coalesce(shipmap.final_shipping_status,EEFI.shipping_status)) FINAL_SHIPPING_STATUS
-    ,concat(afi.ORDER_ID,'-',afi.PRODUCT_ID)::varchar as SALEORDERITEMCODE
-    ,concat(afi.ORDER_ID,'-',afi.PRODUCT_ID)::varchar as SALES_ORDER_ITEM_ID
-    ,EEFI.awb::varchar AWB                                                
+    ,concat(afi.ORDER_ID,'-',afi.PRODUCT_ID) as SALEORDERITEMCODE
+    ,concat(afi.ORDER_ID,'-',afi.PRODUCT_ID) as SALES_ORDER_ITEM_ID
+    ,EEFI.awb AWB
     ,NULL Payment_Gateway
     ,upper(EEFI.payment_mode) Payment_Mode
     ,Upper(EEFI.Courier) AS COURIER
@@ -406,18 +402,13 @@ select
 			when lower(coalesce( shipmap.final_shipping_status,EEFI.shipping_status)) in ('in transit', 'shipment created') then datediff(day,date(afi.ORDER_TIMESTAMP), getdate())
                          end::int as Days_in_Shipment
     ,NULL AS ACQUSITION_DATE
-    ,null as commonsku
+    ,coalesce(afi.SKU,eefi.SKU) as SKU_CODE
     ,UPPER(AFI.PRODUCT_NAME_FINAL) PRODUCT_NAME_FINAL
     ,UPPER(AFI.PRODUCT_CATEGORY) PRODUCT_CATEGORY
     ,upper(AFI.PRODUCT_SUB_CATEGORY) PRODUCT_SUB_CATEGORY
     ,upper(EEFI.warehouse_name) WAREHOUSE
-    ,coalesce(AFI.pincode,EEFI.pincode)::varchar as pincode                
+    ,coalesce(AFI.pincode,EEFI.pincode) as pincode
     ,coalesce(EEFI.source_pincode,null) as source_pincode
-    ,null as mrp
-    ,null as product_image_url
-    ,null as color
-    ,null as size
-    ,null as cogs
 from  JLT_DB.MAPLEMONK.JLT_DB_AMAZON_FACT_ITEMS AFI
 	
 	left join (select * from
@@ -451,14 +442,14 @@ select
     ,upper(marketplace) AS marketplace
     ,upper(marketplace) AS CHANNEL
     ,upper(marketplace) AS SOURCE
-    ,ORDER_ID::varchar AS ORDER_ID                                        
+    ,ORDER_ID
     ,reference_code
     ,contact_num as PHONE
     ,customer_name as NAME
     ,email as EMAIL
     ,shipping_last_update_date AS SHIPPING_LAST_UPDATE_DATE
     ,SKU
-    ,PRODUCT_ID::varchar AS PRODUCT_ID                                     
+    ,PRODUCT_ID
     ,upper(PRODUCTNAME) AS PRODUCT_NAME
     ,CURRENCY
     ,upper(CITY) City
@@ -477,7 +468,7 @@ select
     ,upper(coalesce(shipmap.final_shipping_status,b.shipping_status)) FINAL_SHIPPING_STATUS
     ,Marketplace_LineItem_ID::VARCHAR(16777216) as SALEORDERITEMCODE
     ,suborder_id::VARCHAR(16777216) as SALES_ORDER_ITEM_ID
-    ,AWB::varchar AS AWB                                                   
+    ,AWB
     ,NULL Payment_Gateway
     ,payment_mode Payment_Mode
     ,UPPER(COURIER) COURIER
@@ -492,18 +483,13 @@ select
     ,NULL as ACQUISITION_PRODUCT
     ,Days_in_shipment AS DAYS_IN_SHIPMENT
     ,NULL AS ACQUSITION_DATE
-    ,b.commonsku
+    ,SKU::VARCHAR(16777216) as SKU_CODE
     ,upper(mapped_product_name)::VARCHAR(16777216) as PRODUCT_NAME_FINAL
     ,upper(mapped_category)::VARCHAR(16777216) as PRODUCT_CATEGORY
     ,upper(mapped_sub_category) as PRODUCT_SUB_CATEGORY
     ,upper(WAREHOUSE_NAME) WAREHOUSE
-    ,pincode::varchar AS pincode                                         
+    ,pincode
     ,coalesce(b.source_pincode,null) as source_pincode
-    ,b.mrp
-    ,b.product_image_url
-    ,b.color
-    ,b.size
-    ,b.cogs
 from  JLT_DB.MAPLEMONK.JLT_DB_EasyEcom_FACT_ITEMS b
 left join (
             select * 
@@ -517,10 +503,7 @@ left join (
                 where rw = 1
             ) ShipMap
         on lower(coalesce(b.shipping_status,b.order_status)) = lower(ShipMap.shipping_status)
-where lower(marketplace) not like ('%amazon%')
-      and lower(marketplace) not like ('%flipkart%')
-      and lower(marketplace) not like ('%shopify%')
-      and lower(marketplace) not like ('%myntra%')
+where lower(marketplace) not like ('%amazon%') and lower(marketplace) not like ('%shopify%')
 
 union all
 
@@ -538,7 +521,7 @@ SELECT
     NULL AS EMAIL,
     NULL AS SHIPPING_LAST_UPDATE_DATE,
     Null AS SKU,
-    asin::varchar AS PRODUCT_ID,                                           
+    asin AS PRODUCT_ID,
     NULL AS PRODUCT_NAME,
     NULL AS CURRENCY,
     NULL AS CITY,
@@ -546,12 +529,12 @@ SELECT
     NULL AS Order_Status,
     CAST(startTime AS DATE) AS Order_Date_1,
     CAST(startTime AS DATE) AS Order_Time,
-    ORDERED_UNITS::INT AS QUANTITY,                                       
-    IFNULL(ORDERED_REVENUE::FLOAT,0) AS GROSS_SALES_BEFORE_TAX,            
+    ORDERED_UNITS::VARCHAR(16777216) AS QUANTITY,
+    ifnull(ORDERED_REVENUE::VARCHAR(16777216),0) AS GROSS_SALES_BEFORE_TAX,
     null AS DISCOUNT,
     NULL AS TAX,
     NULL AS SHIPPING_PRICE,
-    IFNULL(ORDERED_REVENUE::FLOAT,0) AS SELLING_PRICE,                  
+    ifnull(ORDERED_REVENUE::VARCHAR(16777216),0)AS SELLING_PRICE,
     NULL AS OMS_order_status,
     NULL AS SHIPPING_STATUS,
     NULL AS FINAL_SHIPPING_STATUS,
@@ -565,26 +548,22 @@ SELECT
     CAST(endTime AS DATE) AS DELIVERED_DATE,
     NULL AS DELIVERED_STATUS,
     NULL AS RETURN_FLAG,
-    customerreturns::INT AS returned_quantity,                            
+    customerreturns AS returned_quantity,
     NULL AS returned_sales,
     NULL AS cancelled_quantity,
     NULL AS NEW_CUSTOMER_FLAG,
     NULL AS ACQUISITION_PRODUCT,
     NULL AS Days_in_Shipment,
     NULL AS ACQUISITION_DATE,
-    null AS commonsku,
-    mapped_product_name::VARCHAR(16777216) as product_name_final,
-    mapped_category::VARCHAR(16777216) as product_category,
+    ASIN::VARCHAR(16777216) AS SKU_CODE,
+    product_name::VARCHAR(16777216) as product_name_final,
+    category::VARCHAR(16777216) as product_category,
     NULL AS PRODUCT_SUB_CATEGORY,
     'AMAZON VC' AS WAREHOUSE,
     NULL AS pincode,
-    NULL AS source_pincode,
-    sku_mrp,
-    NULL AS product_image_url,
-    color,
-    size,
-    cost
-  FROM JLT_DB.MAPLEMONK.JLT_DB_AMAZON_VENDOR_PARTNER_SALES
+    NULL AS source_pincode
+
+  FROM JLT_DB.MAPLEMONK.JLT_DB_AMAZON_VENDOR_PARTNER_SALES 
 
   UNION ALL 
 
@@ -594,8 +573,8 @@ SELECT
     'FLIPKART' AS marketplace,
     'FLIPKART' AS CHANNEL,
     'FLIPKART' AS SOURCE,
-    fi.ORDER_ID::VARCHAR AS ORDER_ID,                                      
-    fi.ORDER_ID::VARCHAR AS reference_code,                                
+    fi.ORDER_ID,
+    fi.ORDER_ID AS reference_code,
     NULL::VARCHAR AS PHONE,
     fi.NAME,
     COALESCE(UFI.EMAIL, fi.EMAIL) AS EMAIL,
@@ -620,9 +599,9 @@ SELECT
     UPPER(UFI.order_status) AS OMS_order_status,
     UPPER(UFI.shipping_status) AS SHIPPING_STATUS,
     UPPER(COALESCE(shipmap.final_shipping_status, UFI.shipping_status)) AS FINAL_SHIPPING_STATUS,
-    fi.line_item_id::VARCHAR AS SALEORDERITEMCODE,                         
-    fi.line_item_id::VARCHAR AS SALES_ORDER_ITEM_ID,                     
-    UFI.awb::VARCHAR AS AWB,                                               
+    fi.line_item_id AS SALEORDERITEMCODE,
+    fi.line_item_id AS SALES_ORDER_ITEM_ID,
+    UFI.awb AS AWB,
     NULL::VARCHAR AS Payment_Gateway,
     UPPER(COALESCE(fi.payment_mode, UFI.payment_mode)) AS Payment_Mode,
     UPPER(COALESCE(fi.courier, UFI.courier)) AS COURIER,
@@ -650,19 +629,14 @@ SELECT
             THEN DATEDIFF(day, fi.ORDER_date::DATE, CURRENT_DATE())
     END AS Days_in_Shipment,
     NULL::DATE AS ACQUISITION_D,
-    fi.commonsku,
+    COALESCE(fi.SKU, UFI.PRODUCT_ID) AS SKU_CODE,
     UPPER(fi.SKU_Map_Product_Name) AS PRODUCT_NAME_FINAL,
-    PRODUCT_CATEGORY,
+    NULL::VARCHAR AS PRODUCT_CATEGORY,
     NULL::VARCHAR AS PRODUCT_SUB_CATEGORY,
     
     UPPER(UFI.warehouse_name) AS WAREHOUSE,
-    COALESCE(fi.pincode, UFI.pincode)::VARCHAR AS pincode,                 
-    NULL::VARCHAR AS source_pincode,
-    fi.mrp,
-    fi.product_image_url,
-    fi.color,
-    fi.size,
-    fi.cogs
+    COALESCE(fi.pincode, UFI.pincode) AS pincode,
+    NULL::VARCHAR AS source_pincode
 
 FROM JLT_DB.MAPLEMONK.JLT_flipkart_fact_items fi
 
@@ -711,14 +685,14 @@ SELECT
     'ZEPTO' AS marektplace,
     'ZEPTO' AS CHANNEL,
     'ZEPTO' AS SOURCE,
-    order_item::VARCHAR AS ORDER_ID,                                      
+    order_item AS ORDER_ID,
     NULL AS reference_code,
     NULL AS PHONE,
     NULL AS NAME,
     NULL AS EMAIL,
     NULL AS SHIPPING_LAST_UPDATE_DATE,
     sku_number AS SKU,
-    sku_number AS PRODUCT_ID,
+    NULL AS PRODUCT_ID,
     Product_name AS PRODUCT_NAME,
     NULL AS CURRENCY,
     CITY AS city_raw,
@@ -752,97 +726,214 @@ SELECT
     NULL AS ACQUISITION_PRODUCT,
     NULL AS days_in_shipment,
     NULL AS ACQUISITION_DATE,
-    NULL AS commonsku,
+    sku_number AS sku_code,
     Product_name AS PRODUCT_NAME_FINAL,
     product_category AS PRODUCT_CATEGORY,
     sub_category AS PRODUCT_SUB_CATEGORY,
-    concat(upper(city),'-ZEPTO') AS warehouse,
+    NULL AS warehouse,
     NULL AS pincode,
-    NULL AS source_pincode,
-    null as sku_mrp,
-    null as product_image_url,
-    null as color,
-    null as size,
-    null as cost
+    NULL AS source_pincode
 
 FROM JLT_DB.MAPLEMONK.JLT_zepto_fact_items
 
-UNION ALL
+UNION ALL 
 
+    
 SELECT 
     NULL AS customer_id,
-    'MYNTRA PPMP' AS shop_name,
-    'MYNTRA PPMP' AS marektplace,
-    'MYNTRA PPMP' AS CHANNEL,
-    'MYNTRA PPMP' AS SOURCE,
-    m.order_id::VARCHAR AS ORDER_ID,                                       
-    m.order_id::VARCHAR AS reference_code,                                 
+    'SWIGGY INSKINN' AS shop_name,
+    'SWIGGY INSKINN' AS marektplace,
+    'SWIGGY INSKINN' AS CHANNEL,
+    'SWIGGY INSKINN' AS SOURCE,
+    ORDER_ID,
+    order_id AS reference_code,
     NULL AS PHONE,
     NULL AS NAME,
     NULL AS EMAIL,
     NULL AS SHIPPING_LAST_UPDATE_DATE,
-    SELLER_SKU_CODE AS SKU,
-    style_id::VARCHAR AS PRODUCT_ID,                                       
-    Product_name AS PRODUCT_NAME,
-    'INR' AS CURRENCY,
-    m.CITY AS city_raw,
-    m.state AS State_raw,
-    m.order_status,
-    CAST(m.CREATED_DATE AS DATE) AS Order_Date,
-    CREATED_DATE AS Order_Time,
-    m.quantity AS QUANTITY,
-    m.Selling_price AS gross_sales_before_tax,
-    m.DISCOUNT,
-    eefi.tax AS TAX,
-    m.shipping_charge AS SHIPPING_PRICE,
-    m.selling_price AS SELLING_PRICE,
-    eefi.order_status AS OMS_ORDER_STATUS,
-    eefi.shipping_status AS SHIPPING_STATUS,
-    eefi.shipping_status AS FINAL_SHIPPING_STATUS,
-    m.order_line_id::VARCHAR AS SALEORDERITEMCODE,                         
-    m.order_line_id::VARCHAR AS SALES_ORDER_ITEM_ID,                       
-    m.ORDER_TRACKING_NUMBER::VARCHAR AS AWB,                               
-    null AS payment_gateway,
-    eefi.payment_mode AS payment_mode,
-    upper(m.courier_code) AS COURIER,
-    SHIPPED_DATE AS DISPATCH_DATE,
-    CAST(m.DELIVERED_DATE AS DATE) AS delivered_date,
-    case when (lower(coalesce(m.order_status,eefi.shipping_status)) = 'delivered' or lower(coalesce(m.order_status,eefi.shipping_status)) = 'completed') then 1 else 0 end AS DELIVERED_STATUS,
-    eefi.is_Refund AS RETURN_FLAG,
-    case when is_refund = 1 then quantity end AS returned_quantity,
-    case when RETURN_FLAG = 1 and lower(eefi.order_status) not in ('cancelled') then ifnull(is_refund,0) end AS returned_sales,
-    case when is_refund = 0 and (lower(eefi.order_status) in ('cancelled') or lower(eefi.order_status) in ('cancelled')) then quantity end AS cancelled_quantity,
+    commonsku AS SKU,
+    item_code AS PRODUCT_ID,
+    Product_Name AS PRODUCT_NAME,
+    NULL AS CURRENCY,
+    city city_raw,
+    state_name AS State_raw,
+    'DELIVERED' AS order_status,
+    CAST(Order_Date AS DATE) AS Order_Date,
+    CAST(Order_Date AS DATETIME) AS ORDER_TIME,
+    QUANTITY,
+    selling_price as gross_sales_before_tax,
+    NULL AS DISCOUNT,
+    NULL AS TAX,
+    NULL AS SHIPPING_PRICE,
+    selling_price AS SELLING_PRICE,
+    'DELIVERED' AS OMS_ORDER_STATUS,
+    'DELIVERED' AS SHIPPING_STATUS,
+    'DELIVERED' AS FINAL_SHIPPING_STATUS,
+    order_id AS SALEORDERITEMCODE,
+    order_id AS SALES_ORDER_ITEM_ID,
+    NULL AS AWB,
+    NULL AS payment_gateway,
+    NULL AS payment_mode,
+    NULL AS COURIER,
+    CAST(Order_Date AS DATETIME) AS DISPATCH_DATE,
+    CAST(Order_Date AS DATETIME) AS delivered_date,
+    1 AS DELIVERED_STATUS,
+    NULL AS RETURN_FLAG,
+    NULL AS returned_quantity,
+    NULL AS returned_sales,
+    NULL AS cancelled_quantity,
     NULL AS NEW_CUSTOMER_FLAG,
     NULL AS ACQUISITION_PRODUCT,
     NULL AS days_in_shipment,
     NULL AS ACQUISITION_DATE,
-    m.commonsku,
-    m.PRODUCT_NAME_FINAL,
-    m.category AS PRODUCT_CATEGORY,
-    null AS PRODUCT_SUB_CATEGORY,
-    coalesce(cast(m.warehouse_id as string),eefi.warehouse_name) AS warehouse,
-    ZIPCODE::VARCHAR AS pincode,                                           
-    NULL AS source_pincode,
-    null as sku_mrp,
-    null as product_image_url,
-    null as color,
-    null as size,
-    null as cost
+    commonsku AS sku_code,
+    PRODUCT_NAME as PRODUCT_NAME_FINAL,
+    PRODUCT_CATEGORY,
+    product_sub_category as PRODUCT_SUB_CATEGORY,
+    
+    concat(upper(city),'-SWIGGY') AS warehouse,
+    NULL AS pincode,
+    NULL AS source_pincode
 
-FROM JLT_DB.MAPLEMONK.JLT_DB_MYNTRA_ORDERS_FACT_ITEMS m
+ FROM jlt_db.MAPLEMONK.JLT_SWIGGY_inskinn_SALES_FACT_ITEMS
 
-LEFT JOIN (
-    SELECT *
-    FROM (
-        SELECT *,
-               ROW_NUMBER() OVER (PARTITION BY reference_code, marketplace_lineitem_id
-                                  ORDER BY last_update_date DESC NULLS LAST) AS rw
-        FROM JLT_DB.MAPLEMONK.JLT_DB_EasyEcom_FACT_ITEMS
-    ) z
-    WHERE z.rw = 1 AND LOWER(marketplace) LIKE '%myntra%'
-) EEFI
-    ON eefi.reference_code = m.order_id AND replace(eefi.marketplace_lineitem_id,'"','') =  m.ordeR_line_id
+ UNION ALL 
+
+    
+SELECT 
+    NULL AS customer_id,
+    'SWIGGY ETHNICFASHIONISTA' AS shop_name,
+    'SWIGGY ETHNICFASHIONISTA' AS marektplace,
+    'SWIGGY ETHNICFASHIONISTA' AS CHANNEL,
+    'SWIGGY ETHNICFASHIONISTA' AS SOURCE,
+    ORDER_ID,
+    order_id AS reference_code,
+    NULL AS PHONE,
+    NULL AS NAME,
+    NULL AS EMAIL,
+    NULL AS SHIPPING_LAST_UPDATE_DATE,
+    commonsku AS SKU,
+    item_code AS PRODUCT_ID,
+    Product_Name AS PRODUCT_NAME,
+    NULL AS CURRENCY,
+    city city_raw,
+    state_name AS State_raw,
+    'DELIVERED' AS order_status,
+    CAST(Order_Date AS DATE) AS Order_Date,
+    CAST(Order_Date AS DATETIME) AS ORDER_TIME,
+    QUANTITY,
+    selling_price as gross_sales_before_tax,
+    NULL AS DISCOUNT,
+    NULL AS TAX,
+    NULL AS SHIPPING_PRICE,
+    selling_price AS SELLING_PRICE,
+    'DELIVERED' AS OMS_ORDER_STATUS,
+    'DELIVERED' AS SHIPPING_STATUS,
+    'DELIVERED' AS FINAL_SHIPPING_STATUS,
+    order_id AS SALEORDERITEMCODE,
+    order_id AS SALES_ORDER_ITEM_ID,
+    NULL AS AWB,
+    NULL AS payment_gateway,
+    NULL AS payment_mode,
+    NULL AS COURIER,
+    CAST(Order_Date AS DATETIME) AS DISPATCH_DATE,
+    CAST(Order_Date AS DATETIME) AS delivered_date,
+    1 AS DELIVERED_STATUS,
+    NULL AS RETURN_FLAG,
+    NULL AS returned_quantity,
+    NULL AS returned_sales,
+    NULL AS cancelled_quantity,
+    NULL AS NEW_CUSTOMER_FLAG,
+    NULL AS ACQUISITION_PRODUCT,
+    NULL AS days_in_shipment,
+    NULL AS ACQUISITION_DATE,
+    commonsku AS sku_code,
+    PRODUCT_NAME as PRODUCT_NAME_FINAL,
+    PRODUCT_CATEGORY,
+    product_sub_category as PRODUCT_SUB_CATEGORY,
+    
+    concat(upper(city),'-SWIGGY') AS warehouse,
+    NULL AS pincode,
+    NULL AS source_pincode
+
+ FROM jlt_db.MAPLEMONK.JLT_SWIGGY_ETHNICFASHIONISTA_SALES_FACT_ITEMS
+
+UNION ALL
+
+select 
+     Null as customer_id
+    ,upper(marketplace) shop_name
+    ,upper(marketplace) marektplace
+    ,upper(marketplace) AS CHANNEL
+    ,upper(marketplace) AS SOURCE
+    ,ORDER_ID
+    ,reference_code
+    ,phone as PHONE
+    ,name as NAME
+    ,email as EMAIL
+    ,shipping_last_update_date AS SHIPPING_LAST_UPDATE_DATE
+    ,SKU
+    ,b.PRODUCT_ID
+    ,PRODUCT_NAME AS PRODUCT_NAME
+    ,CURRENCY
+    ,upper(CITY) as city
+    ,upper(STATE) AS State
+    ,upper(ORDER_STATUS) order_status
+    ,ORDER_DATE::date AS Order_Date
+    ,ORDER_DATE
+    ,SUBORDER_QUANTITY AS QUANTITY
+    ,ifnull(SELLING_PRICE,0) - ifnull(tax,0) gross_sales_before_tax 
+    ,DISCOUNT AS DISCOUNT
+    ,TAX
+    ,SHIPPING_PRICE
+    ,SELLING_PRICE AS SELLING_PRICE
+    ,upper(ORDER_STATUS) as OMS_ORDER_STATUS
+    ,upper(b.shipping_status) AS SHIPPING_STATUS
+    ,upper(coalesce(shipmap.final_shipping_status,b.shipping_status)) FINAL_SHIPPING_STATUS
+    ,saleOrderItemCode as SALEORDERITEMCODE
+    ,SALES_ORDER_ITEM_ID as SALES_ORDER_ITEM_ID
+    ,AWB
+    ,null as payment_gateway
+    ,payment_mode
+    ,COURIER
+    ,DISPATCH_DATE AS DISPATCH_DATE
+    ,delivered_date as delivered_date
+    ,case when upper(FINAL_SHIPPING_STATUS) in ('DELIVERED') then 1 end AS DELIVERED_STATUS
+    ,return_flag AS RETURN_FLAG
+    ,case when return_flag = 1 then suborder_quantity::int end returned_quantity
+    ,case when return_flag = 1 then selling_price::float end returned_sales
+    ,case when return_flag = 0 and lower(order_status) in ('cancelled') then suborder_quantity::int end cancelled_quantity
+    ,new_customer_flag::varchar as NEW_CUSTOMER_FLAG
+    ,NULL as ACQUISITION_PRODUCT
+    ,case when order_status='COMPLETE' then delivered_date::date-order_date::date
+            else current_date - order_date::Date end as days_in_shipment
+    ,NULL AS ACQUSITION_DATE
+    ,sku_code
+    ,upper(b.product_name_final) PRODUCT_NAME_FINAL
+    ,upper(b.Product_Category) PRODUCT_CATEGORY
+    ,upper(b.product_sub_category) PRODUCT_SUB_CATEGORY
+    ,upper(warehouse_name) warehouse
+    ,pincode
+    ,null as source_pincode
+    
+from JLT_DB.MAPLEMONK.JLT_DB_unicommerce_fact_items b
+
+left join (
+            select * 
+                from 
+                (
+                    select upper(Shipping_status) shipping_status
+                            ,upper(mapped_status) final_shipping_status
+                            ,row_number() over (partition by lower(shipping_Status) order by 1) rw
+                    from JLT_DB.MAPLEMONK.shipment_status_mapping
+                )
+                where rw = 1
+            ) ShipMap
+        on lower(coalesce(b.shipping_status,b.order_status)) = lower(ShipMap.shipping_status)
+where not(lower(b.marketplace) like any ('%shopify%','%amazon%','%amz%'))
+
 ;
+
 
 create  or replace table  JLT_DB.MAPLEMONK.Final_customerID as    
     with new_phone_numbers as
@@ -1016,7 +1107,6 @@ FROM (
 WHERE order_date=firstorderdate;
 
 
-
 UPDATE  JLT_DB.MAPLEMONK.JLT_DB_sales_consolidated  AS a  
 SET a.acquisition_channel=b.channel
 FROM    JLT_DB.MAPLEMONK.temp_source_1 b  
@@ -1026,53 +1116,6 @@ UPDATE  JLT_DB.MAPLEMONK.JLT_DB_sales_consolidated  AS a
 SET a.acquisition_marketplace=b.marketplace 
 FROM  JLT_DB.MAPLEMONK.temp_source_1 b  
 WHERE  a.customer_id_final = b.customer_id_final;
-
-UPDATE JLT_DB.MAPLEMONK.JLT_DB_sales_consolidated
-SET state = CASE
-    WHEN UPPER(state) IN ('AP', 'ANDHRA PRADESH') THEN 'ANDHRA PRADESH'
-    WHEN UPPER(state) IN ('AR', 'ARUNACHAL PRADESH') THEN 'ARUNACHAL PRADESH'
-    WHEN UPPER(state) IN ('AS', 'ASSAM') THEN 'ASSAM'
-    WHEN UPPER(state) IN ('BR', 'BIHAR') THEN 'BIHAR'
-    WHEN UPPER(state) IN ('CT', 'CHHATTISGARH') THEN 'CHHATTISGARH'
-    WHEN UPPER(state) IN ('GA', 'GOA') THEN 'GOA'
-    WHEN UPPER(state) IN ('GJ', 'GUJARAT') THEN 'GUJARAT'
-    WHEN UPPER(state) IN ('HR', 'HARYANA') THEN 'HARYANA'
-    WHEN UPPER(state) IN ('HP', 'HIMACHAL PRADESH') THEN 'HIMACHAL PRADESH'
-    WHEN UPPER(state) IN ('JH', 'JHARKHAND') THEN 'JHARKHAND'
-    WHEN UPPER(state) IN ('KA', 'KARNATAKA') THEN 'KARNATAKA'
-    WHEN UPPER(state) IN ('KL', 'KERALA') THEN 'KERALA'
-    WHEN UPPER(state) IN ('MP', 'MADHYA PRADESH') THEN 'MADHYA PRADESH'
-    WHEN UPPER(state) IN ('MH', 'MAHARASHTRA') THEN 'MAHARASHTRA'
-    WHEN UPPER(state) IN ('MN', 'MANIPUR') THEN 'MANIPUR'
-    WHEN UPPER(state) IN ('ML', 'MEGHALAYA') THEN 'MEGHALAYA'
-    WHEN UPPER(state) IN ('MZ', 'MIZORAM') THEN 'MIZORAM'
-    WHEN UPPER(state) IN ('NL', 'NAGALAND') THEN 'NAGALAND'
-    WHEN UPPER(state) IN ('OR', 'ODISHA') THEN 'ODISHA'
-    WHEN UPPER(state) IN ('PB', 'PUNJAB') THEN 'PUNJAB'
-    WHEN UPPER(state) IN ('RJ', 'RAJASTHAN') THEN 'RAJASTHAN'
-    WHEN UPPER(state) IN ('SK', 'SIKKIM') THEN 'SIKKIM'
-    WHEN UPPER(state) IN ('TN', 'TAMIL NADU') THEN 'TAMIL NADU'
-    WHEN UPPER(state) IN ('TS', 'TL', 'TELANGANA') THEN 'TELANGANA'
-    WHEN UPPER(state) IN ('TR', 'TRIPURA') THEN 'TRIPURA'
-    WHEN UPPER(state) IN ('UP', 'UTTAR PRADESH') THEN 'UTTAR PRADESH'
-    WHEN UPPER(state) IN ('UT', 'UK', 'UTTARAKHAND') THEN 'UTTARAKHAND'
-    WHEN UPPER(state) IN ('WB', 'WEST BENGAL') THEN 'WEST BENGAL'
-    WHEN UPPER(state) IN ('AN', 'ANDAMAN AND NICOBAR ISLANDS', 'ANDAMAN & NICOBAR ISLANDS') THEN 'ANDAMAN AND NICOBAR ISLANDS'
-    WHEN UPPER(state) IN ('CH', 'CHANDIGARH') THEN 'CHANDIGARH'
-    WHEN UPPER(state) IN ('DN', 'DADRA AND NAGAR HAVELI') THEN 'DADRA AND NAGAR HAVELI'
-    WHEN UPPER(state) IN ('DD', 'DAMAN AND DIU') THEN 'DAMAN AND DIU'
-    WHEN UPPER(state) IN ('LD', 'LAKSHADWEEP') THEN 'LAKSHADWEEP'
-    WHEN UPPER(state) IN ('DL', 'DELHI') THEN 'DELHI'
-    WHEN UPPER(state) IN ('PY', 'PUDUCHERRY') THEN 'PUDUCHERRY'
-    WHEN UPPER(state) IN ('JK', 'JAMMU AND KASHMIR', 'JAMMU & KASHMIR') THEN 'JAMMU AND KASHMIR'
-    WHEN UPPER(state) = 'LADAKH' THEN 'LADAKH'
-    ELSE state
-END
-WHERE UPPER(state) IN (
-    'AP', 'AR', 'AS', 'BR', 'CT', 'GA', 'GJ', 'HR', 'HP', 'JH', 'KA', 'KL', 'MP', 'MH', 'MN', 'ML', 'MZ',
-    'NL', 'OR', 'PB', 'RJ', 'SK', 'TN', 'TS', 'TL', 'TR', 'UP', 'UT', 'UK', 'WB', 'AN', 'CH', 'DN', 'DD',
-    'LD', 'DL', 'PY', 'JK', 'JAMMU & KASHMIR', 'ANDAMAN & NICOBAR ISLANDS'
-);
 
 
 CREATE OR replace temporary TABLE  JLT_DB.MAPLEMONK.temp_product_1 AS
@@ -1177,8 +1220,7 @@ select
         ,sum(RETURN_TAX) TOTAL_RETURN_TAX
         ,sum(RETURN_AMOUNT_WITHOUT_TAX) TOTAL_RETURN_AMOUNT_EXCL_TAX
         from JLT_DB.MAPLEMONK.JLT_DB_UNICOMMERCE_RETURNS_FACT_ITEMS
-        group by 1,2,3
-;
+        group by 1,2,3;
 {% endraw %}{% endset %}
 {{ config(
     materialized='table',
