@@ -441,14 +441,14 @@ from  DEEBACO_DB.MAPLEMONK.DEEBACO_DB_AMAZON_FACT_ITEMS AFI
                     ,days_in_shipment
                     ,awb
                     ,payment_method
-                    ,MARKETPLACE_SKU
+                    ,SKU_CODE
                     ,payment_mode
                     ,email
                     ,row_number() over (partition by order_id, product_id order by shipping_last_update_date desc) rw 
                from  DEEBACO_DB.MAPLEMONK.DEEBACO_DB_UNICOMMERCE_FACT_ITEMS where lower(marketplace) like any ('%amazon%')) 
                where rw=1
                ) UFI
-	on AFI.order_id = UFI.order_id and AFI.sku = UFI.MARKETPLACE_SKU
+	on AFI.order_id = UFI.order_id and AFI.sku = UFI.SKU_Code
 
     left join (
             select * 
