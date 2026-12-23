@@ -606,7 +606,7 @@ left join (
                 where rw = 1
             ) ShipMap
         on lower(coalesce(b.shipping_status,b.order_status)) = lower(ShipMap.shipping_status)
-where not(lower(b.marketplace) like any ('%shopify%','%amazon%','%amz%'))
+where not(lower(b.marketplace) like any ('%shopify%','%amazon%','%amz%', '%myntra%'))
 
 UNION ALL 
 
