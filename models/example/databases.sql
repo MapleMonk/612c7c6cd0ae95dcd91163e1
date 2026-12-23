@@ -18,8 +18,25 @@ Sessions as
     sum(sessions) Sessions
  from DEEBACO_DB.MAPLEMONK.DEEBACO_DB_ga_sessions_consolidated
      group by 1,2,3
-     order by 1 desc
      
+
+UNION ALL
+
+SELECT
+    CAST(DATAENDTIME AS DATE) AS DATE,
+    'AMAZON' AS MARKETING_CHANNEL,
+    'AMAZON' AS MARKETPLACE,
+    SUM(
+        IFNULL(
+            TRY_TO_NUMBER(trafficbyasin: sessions::STRING),
+            0
+        )
+    ) AS SESSIONS
+FROM deebaco_db.MAPLEMONK.Amazon_Seller_partner_Business_Reports_Amazon_BR_Deebaco_GET_SALES_AND_TRAFFIC_REPORT_ASIN ts
+
+GROUP BY 1, 2, 3
+
+ORDER BY 1 DESC
 ),
 
 returnsales as
