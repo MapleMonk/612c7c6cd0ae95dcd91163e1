@@ -580,7 +580,7 @@ SELECT
     NULL AS pincode,
     NULL AS source_pincode,
     sku_mrp,
-    product_image_url,
+    NULL AS product_image_url,
     color,
     size,
     cost
