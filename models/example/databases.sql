@@ -608,6 +608,69 @@ left join (
         on lower(coalesce(b.shipping_status,b.order_status)) = lower(ShipMap.shipping_status)
 where not(lower(b.marketplace) like any ('%shopify%','%amazon%','%amz%'))
 
+UNION ALL 
+
+SELECT
+    NULL::VARCHAR AS customer_id,
+    shop_name,
+    marketplace,
+    CHANNEL,
+    SOURCE,
+    Order_id AS ORDER_ID,
+    Order_id AS reference_code,
+    NULL::VARCHAR AS PHONE,
+    NULL::VARCHAR AS NAME,
+    NULL::VARCHAR AS EMAIL,
+    CAST(shipped_date AS TIMESTAMP) AS SHIPPING_LAST_UPDATE_DATE,
+    SKU AS SKU,
+    CAST(style_id AS VARCHAR) AS PRODUCT_ID,
+    PRODUCT_NAME AS PRODUCT_NAME,
+    NULL::VARCHAR AS CURRENCY,
+    UPPER(CITY) AS city,
+    UPPER(STATE) AS State,
+    UPPER(ORDER_STATUS) AS order_status,
+    CAST(created_date AS DATE) AS Order_Date,
+    CAST(created_date AS TIMESTAMP) AS ORDER_TIME,
+    
+    QUANTITY,
+    IFNULL(SELLING_PRICE, 0) - IFNULL(tax_recovery, 0) AS gross_sales_before_tax,
+    
+    DISCOUNT AS DISCOUNT,
+    tax_recovery AS TAX,
+    shipping_charge AS SHIPPING_PRICE,
+    SELLING_PRICE AS SELLING_PRICE,
+    UPPER(ORDER_STATUS) AS OMS_ORDER_STATUS,
+    UPPER(order_status) AS SHIPPING_STATUS,
+    UPPER(order_status) AS FINAL_SHIPPING_STATUS,
+    NULL::VARCHAR AS SALEORDERITEMCODE,
+    NULL::VARCHAR AS SALES_ORDER_ITEM_ID,
+    NULL::VARCHAR AS AWB,
+    NULL::VARCHAR AS payment_gateway,
+    NULL::VARCHAR AS payment_mode,
+    courier_code AS COURIER,
+    TO_DATE(TRY_TO_TIMESTAMP(shipped_date::VARCHAR)) AS DISPATCH_DATE,
+    CAST(delivered_date AS TIMESTAMP) AS delivered_date,
+    CASE WHEN UPPER(order_status) IN ('DELIVERED') THEN 1 END AS DELIVERED_STATUS,
+    NULL::NUMBER AS RETURN_FLAG,
+    NULL::NUMBER AS returned_quantity,
+    NULL::NUMBER AS returned_sales,
+    NULL::NUMBER AS cancelled_quantity,
+    NULL::varchar AS NEW_CUSTOMER_FLAG,
+    NULL::VARCHAR AS ACQUISITION_PRODUCT,
+    NULL::NUMBER AS days_in_shipment,
+    NULL::DATE AS ACQUISITION_DATE,
+    myntra_sku_code AS sku_code,
+    product_name_final,
+    UPPER(PRODUCT_CATEGORY) PRODUCT_CATEGORY,
+    NULL::VARCHAR AS PRODUCT_SUB_CATEGORY,
+    
+    concat(CAST(seller_warehouse_id AS VARCHAR),'-MYNTRA') AS warehouse,
+    zipcode AS pincode,
+    NULL::VARCHAR AS source_pincode
+  
+    
+FROM DEEBACO_DB.Maplemonk.DEEBACO_MYNTRA_ORDERS_FACT_ITEMS m
+
 ;
 
 
