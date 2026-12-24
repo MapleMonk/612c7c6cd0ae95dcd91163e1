@@ -319,7 +319,7 @@ SELECT
     UPPER(COALESCE(sm.category, ffi.category)) AS PRODUCT_CATEGORY,
     UPPER(sm.sub_category) AS PRODUCT_SUB_CATEGORY,
     coalesce(regexp_replace(lower(ffi.commonsku)::varchar, '"|_5@129|_7@99|_clm|_dsk|_mfn|_fba|-fba', ''),regexp_replace(lower(sm.commonsku)::varchar, '"|_5@129|_7@99|_clm|_dsk|_mfn|_fba|-fba', '')) AS commonsku,
-    UPPER(coalesce(ffi."Warehouse ID",eefi.warehouse_name)) AS WAREHOUSE,
+    UPPER(coalesce(nullif(ffi."Warehouse ID",'NA'),eefi.warehouse_name)) AS WAREHOUSE,
     ffi.pincode AS pincode,
     NULL::VARCHAR(20) AS source_pincode,
     NULL::VARCHAR(256) AS Source_name,
