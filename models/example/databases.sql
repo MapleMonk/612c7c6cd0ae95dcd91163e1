@@ -1,287 +1,116 @@
 {% set post_hook_sql %}{% raw %}
-create or replace table MSR_DB.MAPLEMONK.MSR_DB_inventory_fact_items as
+CREATE OR REPLACE TABLE msr_db.MAPLEMONK.MSR_inventory_fact_items AS
 
-with 
-Inventory_Data_Base as 
-    (
-       select     *
-            from 
-            (select COMPANYID
-                    ,COMPANYNAME
-                    
-                    ,try_to_timestamp(CREATIONDATE) CREATIONDATE
-                    ,try_to_timestamp(LASTUPDATEDATE) LASTUPDATEDATE
-                    ,try_to_timestamp(DATA_FETCH_DATE) DATA_FETCH_DATE
-                    
-                    ,replace(SKU,'\'','') SKU
-                    ,ACCOUNTINGSKU
-                    ,PRODUCTID
-                    ,COMPANYPRODUCTID
-                    ,MODELNO
-                    ,PRODUCTUNIQUECODE
-    
-                    ,PRODUCTNAME
-                    ,DESCRIPTION
-    
-                    ,IS_COMBO
-                    ,IMAGEURL
-                    
-                    ,SIZE
-                    ,BRAND
-                    ,CATEGORY
-                    ,COLOR
-                    
-                    ,WIDTH
-                    ,HEIGHT
-                    ,LENGTH
-                    ,WEIGHT
-                    
-                    ,MRP
-                    ,COST
-    
-                    ,LOCATION_KEY
-    
-                    ,ACCOUNTINGUNIT
-                    
-                    ,RESERVEDINVENTORY
-                    ,AVAILABLEINVENTORY
-                    
-                    ,INVENTORYTHRESHOLD
-                    ,SELLINGPRICETHRESHOLD
-                    ,row_number() over (partition by companyid,location_key,replace(SKU,'\'',''), productid, try_to_date(data_fetch_date) order by DATA_FETCH_DATE desc) rw
-                
-                from MSR_DB.MAPLEMONK.MSR_DB_inventory_details
-            ) 
-            where rw = 1
-            
-    ),
+WITH
+daily_sku_sales AS (
+  SELECT
+    order_date::DATE AS date_day,
+    UPPER(sku) AS sku,
+    SUM(quantity) AS daily_quantity
+  FROM msr_db.MAPLEMONK.MSR_DB_sales_consolidated s
+  WHERE sku IS NOT NULL
+  GROUP BY 1, 2
+),
 
+daily_inventory_snapshot AS (
+  SELECT
+    DATEADD(hour, 3, TRY_TO_TIMESTAMP(i."Report Generated Date", 'YYYY-MM-DD HH24:MI:SS'))::DATE AS date_day,
+    REPLACE(i.sku, '`', '') AS sku,
+    SUM(TRY_TO_NUMBER(i."Available Quantity"::VARCHAR)) AS inventory_that_day,
+    CASE WHEN IFNULL(SUM(TRY_TO_NUMBER(i."Available Quantity"::VARCHAR)), 0) > 0 THEN 1 ELSE 0 END AS has_inventory,
+    CASE WHEN IFNULL(SUM(TRY_TO_NUMBER(i."Available Quantity"::VARCHAR)), 0) < 4 THEN 1 ELSE 0 END AS is_oos
+  FROM msr_db.MAPLEMONK.easyecom_msr_trader_easyecom_inventory_snapshot i
+  GROUP BY 1, 2
+),
 
-Inventory_Data as
-    (
-        select DATA_FETCH_DATE
-                ,SKU
-                ,PRODUCTID
-                ,PRODUCTNAME
-                ,SIZE
-                ,BRAND
-                ,CATEGORY
-                ,COLOR
-                ,sum(ifnull(AVAILABLEINVENTORY,0)) AVAILABLEINVENTORY
-            from Inventory_Data_Base
-            
-            group by 1,2,3,4,5,6,7,8
+all_sku_dates AS (
+  SELECT DISTINCT
+    c.date_day,
+    d.sku
+  FROM daily_inventory_snapshot AS d
+  CROSS JOIN (
+    SELECT date_day
+    FROM (
+      SELECT DATEADD(day, ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1, DATE '2026-01-01') AS date_day
+      FROM TABLE(GENERATOR(ROWCOUNT => 5000))
     )
-    ,
+    WHERE date_day <= CURRENT_DATE()
+  ) AS c
+),
 
-    
-Sales_Data_Daily as 
-    (
-    
-        SELECT
-            order_date,
-            REPLACE(SKU_CODE, '\'', '') AS SKU,
-            
-            SUM(IFNULL(quantity, 0)) AS QUANTITY,
-            SUM(IFNULL(returned_quantity, 0)) AS RETURNED_QUANTITY
-            
-        FROM MSR_DB.MAPLEMONK.MSR_DB_sales_consolidated
-        GROUP BY 1, 2
-    )
-    ,
-            
-            
-Sales_Data_Max_Weekly as 
-    (
-        WITH WeeklySales AS (
-            SELECT
-                date_trunc('week', order_date) AS week_Start,
-                REPLACE(SKU_CODE, '\'', '') AS SKU,
-            
-                SUM(IFNULL(quantity, 0)) AS QUANTITY,
-                SUM(IFNULL(returned_quantity, 0)) AS RETURNED_QUANTITY
-            FROM MSR_DB.MAPLEMONK.MSR_DB_sales_consolidated
-             where datediff(day,order_date,current_date()) <=56
-            GROUP BY 1, 2
-        )
+sales_metrics AS (
+  SELECT
+    a.date_day,
+    a.sku,
+    COALESCE(s.daily_quantity, 0) AS daily_quantity,
+    COALESCE(i.has_inventory, 0) AS has_inventory_today,
+    i.inventory_that_day,
+    IFNULL(i.is_oos, 1) AS is_oos_today,
+    SUM(COALESCE(s.daily_quantity, 0)) OVER (PARTITION BY a.sku ORDER BY a.date_day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS L7_day_sales,
+    SUM(COALESCE(s.daily_quantity, 0)) OVER (PARTITION BY a.sku ORDER BY a.date_day ROWS BETWEEN 13 PRECEDING AND CURRENT ROW) AS L14_day_sales,
+    SUM(COALESCE(s.daily_quantity, 0)) OVER (PARTITION BY a.sku ORDER BY a.date_day ROWS BETWEEN 29 PRECEDING AND CURRENT ROW) AS L30_day_sales,
+    SUM(COALESCE(s.daily_quantity, 0)) OVER (PARTITION BY a.sku ORDER BY a.date_day ROWS BETWEEN 44 PRECEDING AND CURRENT ROW) AS L45_day_sales,
+    SUM(COALESCE(i.has_inventory, 0)) OVER (PARTITION BY a.sku ORDER BY a.date_day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS inventory_days_7,
+    SUM(COALESCE(i.has_inventory, 0)) OVER (PARTITION BY a.sku ORDER BY a.date_day ROWS BETWEEN 13 PRECEDING AND CURRENT ROW) AS inventory_days_14,
+    SUM(COALESCE(i.has_inventory, 0)) OVER (PARTITION BY a.sku ORDER BY a.date_day ROWS BETWEEN 29 PRECEDING AND CURRENT ROW) AS inventory_days_30,
+    SUM(COALESCE(i.has_inventory, 0)) OVER (PARTITION BY a.sku ORDER BY a.date_day ROWS BETWEEN 44 PRECEDING AND CURRENT ROW) AS inventory_days_45,
+    SUM(IFNULL(i.is_oos, 0)) OVER (PARTITION BY a.sku ORDER BY a.date_day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS oos_days_7,
+    SUM(IFNULL(i.is_oos, 0)) OVER (PARTITION BY a.sku ORDER BY a.date_day ROWS BETWEEN 13 PRECEDING AND CURRENT ROW) AS oos_days_14,
+    SUM(IFNULL(i.is_oos, 0)) OVER (PARTITION BY a.sku ORDER BY a.date_day ROWS BETWEEN 29 PRECEDING AND CURRENT ROW) AS oos_days_30,
+    SUM(IFNULL(i.is_oos, 0)) OVER (PARTITION BY a.sku ORDER BY a.date_day ROWS BETWEEN 44 PRECEDING AND CURRENT ROW) AS oos_days_45
+  FROM all_sku_dates AS a
+  LEFT JOIN daily_sku_sales AS s
+    ON a.date_day = s.date_day AND a.sku = s.sku
+  LEFT JOIN daily_inventory_snapshot AS i
+    ON a.date_day = i.date_day AND a.sku = i.sku
+)
 
-        SELECT
-            week_Start,
-            SKU,
-            QUANTITY,
-            RETURNED_QUANTITY
-        FROM (
-                SELECT
-                    week_Start,
-                    SKU,
-                    QUANTITY,
-                    RETURNED_QUANTITY,
-                    row_number() OVER (PARTITION BY SKU ORDER BY QUANTITY DESC) AS ranking
-                FROM WeeklySales
-            ) ranked_weekly_sales
-        WHERE ranking = 1
-
-    )
-    ,
-
-    Sales_Data_Min_Weekly as 
-    (
-        WITH WeeklySales AS (
-            SELECT
-                date_trunc('week', order_date) AS week_Start,
-                REPLACE(SKU_CODE, '\'', '') AS SKU,
-            
-                SUM(IFNULL(quantity, 0)) AS QUANTITY,
-                SUM(IFNULL(returned_quantity, 0)) AS RETURNED_QUANTITY
-            FROM MSR_DB.MAPLEMONK.MSR_DB_sales_consolidated
-            where datediff(day,order_date,current_date()) <=56
-            GROUP BY 1, 2
-        )
-
-        SELECT
-            week_Start,
-            SKU,
-            QUANTITY,
-            RETURNED_QUANTITY
-        FROM (
-                SELECT
-                    week_Start,
-                    SKU,
-                    QUANTITY,
-                    RETURNED_QUANTITY,
-                    row_number() OVER (PARTITION BY SKU ORDER BY QUANTITY) AS ranking
-                FROM WeeklySales
-            ) ranked_weekly_sales
-        WHERE ranking = 1
-
-    )
-    , 
-
-
-     Sales_56avg_w_Inv as
-     (    
-         select  ID.DATA_FETCH_DATE
-            
-            ,ID.SKU SKU
-            
-            ,ID.productid
-
-            
-            ,Upper(ID.PRODUCTNAME) Product_Final_Name
-            ,upper(ID.category) Category
-
-            ,upper(ID.COLOR) COLOR
-
-
-            ,max(ifnull(ID.availableinventory,0)) Available_Inventory
-
-            ,sum(ifnull(SD56.Quantity,0)) Sold_Quantity_56_Days
-
-            ,max(ifnull(SWMax.Quantity,0)) Max_Weekly_Sales
-            ,max(ifnull(SWMin.Quantity,0)) Min_Weekly_Sales
-            
-            from Inventory_Data  ID
-            
-            left join Sales_Data_Daily SD56
-            on ID.SKU = SD56.SKU and (datediff(day,try_to_date(SD56.ORDER_DATE),ifnull(ID.DATA_FETCH_DATE,current_date())) BETWEEN 1 AND 56)
-
-            left join Sales_Data_Max_Weekly SWMax
-            on ID.SKU = SWMax.SKU
-
-            left join SALES_DATA_MIN_WEEKLY SWMin
-            on ID.SKU = SWMin.SKU
-
-            group by 1,2,3,4,5,6
-        )
-        ,
-
-        Sales_56_14_Avg_w_Inv as
-        (
-            select  DATA_FETCH_DATE
-                
-                ,SD56.SKU
-                ,productid
-                
-                ,Product_Final_Name
-                ,Category
-
-                ,COLOR
-
-                ,Available_Inventory
-                ,Max_Weekly_Sales
-                ,Min_Weekly_Sales
-                ,Sold_Quantity_56_Days
-                
-                ,sum(ifnull(SD14.Quantity,0)) Sold_Quantity_14_Days
-                
-                from Sales_56avg_w_Inv  SD56
-                
-                left join Sales_Data_Daily SD14
-                
-                on SD56.SKU = SD14.SKU and (datediff(day,try_to_date(SD14.ORDER_DATE),ifnull(SD56.DATA_FETCH_DATE,current_date())) BETWEEN 1 AND 14)
-
-                group by 1,2,3,4,5,6,7,8,9,10
-
-        
-        )
-        ,
-
-        Sales_56_14_mtd_Avg_w_Inv as
-        (
-            select  DATA_FETCH_DATE
-                
-                ,SD56.SKU
-                ,productid
-                
-                ,Product_Final_Name
-                ,Category
-                ,COLOR
-                
-                ,Available_Inventory
-                ,Max_Weekly_Sales
-                ,Min_Weekly_Sales
-                ,Sold_Quantity_56_Days
-                ,Sold_Quantity_14_Days
-                ,sum(ifnull(SDmtd.Quantity,0))  sold_quantity_mtd
-                
-                from Sales_56_14_Avg_w_Inv  SD56
-                
-                left join Sales_Data_Daily SDmtd
-            on SD56.SKU = SDmtd.SKU and date_trunc('month',try_to_date(SDmtd.ORDER_DATE)-1) = date_trunc('month',ifnull(SD56.DATA_FETCH_DATE,current_date())) and try_to_date(SDmtd.ORDER_DATE) < ifnull(SD56.DATA_FETCH_DATE,current_date())
-
-                group by 1,2,3,4,5,6,7,8,9,10,11
-
-        
-        )
-
-    select  DATA_FETCH_DATE
-            ,right(DATA_FETCH_DATE::Date,2)-1 mtd_Days
-            
-            ,SD56_14.SKU
-            ,productid
-            
-            ,Product_Final_Name
-            ,Category
-            ,COLOR
-
-            ,Available_Inventory
-            
-            ,Max_Weekly_Sales
-            ,Min_Weekly_Sales
-            
-            ,Sold_Quantity_56_Days
-            ,Sold_Quantity_14_Days
-            ,sold_quantity_mtd
-
-            ,sum(ifnull(SD7.Quantity,0)) Sold_Quantity_7_Days
-            
-            from Sales_56_14_mtd_Avg_w_Inv  SD56_14
-            
-            left join Sales_Data_Daily SD7
-            on SD56_14.SKU = SD7.SKU and (datediff(day,try_to_date(SD7.ORDER_DATE),ifnull(SD56_14.DATA_FETCH_DATE,current_date())) BETWEEN 1 AND 7)
-            
-            group by 1,2,3,4,5,6,7,8,9,10,11,12,13
-            ;
+SELECT
+  s.date_day AS data_fetch_date,
+  s.sku,
+  p.product_name,
+  p.category,
+  p.size,
+  p.color,
+  p.product_image_url,
+  p.image,
+  p.product_type,
+  s.daily_quantity,
+  s.has_inventory_today,
+  s.inventory_that_day AS available_inventory,
+  s.L7_day_sales  AS sold_quantity_7_days,
+  s.L14_day_sales AS sold_quantity_14_days,
+  s.L30_day_sales AS sold_quantity_30_days,
+  s.L45_day_sales AS sold_quantity_45_days,
+  s.inventory_days_7,
+  s.inventory_days_14,
+  s.inventory_days_30,
+  s.inventory_days_45,
+  s.oos_days_7,
+  s.oos_days_14,
+  s.oos_days_30,
+  s.oos_days_45
+FROM sales_metrics s
+LEFT JOIN (
+  SELECT *
+  FROM (
+    SELECT product_name,
+           category,
+           size,
+           color,
+           mrp,
+           cost AS cogs,
+           tax_rate,
+           product_image_url,
+           image,
+           product_type,
+           commonsku,
+           ROW_NUMBER() OVER (PARTITION BY commonsku ORDER BY LENGTH(IFNULL(commonsku, '')) DESC) AS rw
+    FROM msr_db.MAPLEMONK.msr_db_sku_master
+  )
+  WHERE rw = 1
+) p
+  ON UPPER(p.commonsku) = UPPER(s.sku);
 {% endraw %}{% endset %}
 {{ config(
     materialized='table',
