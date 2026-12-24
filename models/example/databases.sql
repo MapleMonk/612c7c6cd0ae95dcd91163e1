@@ -319,7 +319,11 @@ SELECT
     UPPER(COALESCE(sm.category, ffi.category)) AS PRODUCT_CATEGORY,
     UPPER(sm.sub_category) AS PRODUCT_SUB_CATEGORY,
     coalesce(regexp_replace(lower(ffi.commonsku)::varchar, '"|_5@129|_7@99|_clm|_dsk|_mfn|_fba|-fba', ''),regexp_replace(lower(sm.commonsku)::varchar, '"|_5@129|_7@99|_clm|_dsk|_mfn|_fba|-fba', '')) AS commonsku,
-    UPPER(coalesce(nullif(ffi."Warehouse ID",'NA'),eefi.warehouse_name)) AS WAREHOUSE,
+    case when UPPER(coalesce(nullif(ffi."Warehouse ID",'NA'),eefi.warehouse_name)) = 'FLIPKART_ADVANTAGE_SANPKA 01 FLIPKART' then 'gur_san_wh_nl_01nl'
+     when UPPER(coalesce(nullif(ffi."Warehouse ID",'NA'),eefi.warehouse_name)) = 'FLIPKART_ADVANTAGE_FLIPKART - LUCKNOW WAREHOUSE' then 'luc_has_wh_nl_02nl'
+     when UPPER(coalesce(nullif(ffi."Warehouse ID",'NA'),eefi.warehouse_name)) = 'FLIPKART_ADVANTAGE_UNBOTTLE PRIVATE LIMITED - FLIPKART GUWAHATI FC' then 'guw_kam_wh_nl_02nl'
+     when UPPER(coalesce(nullif(ffi."Warehouse ID",'NA'),eefi.warehouse_name)) = 'FLIPKART_ADVANTAGE_FLIPKART - HYDERABAD MEDCHAL WAREHOUSE' then 'hyderabad_medchal_01'
+    else UPPER(coalesce(nullif(ffi."Warehouse ID",'NA'),eefi.warehouse_name)) end as Warehouse,
     ffi.pincode AS pincode,
     NULL::VARCHAR(20) AS source_pincode,
     NULL::VARCHAR(256) AS Source_name,
