@@ -1,254 +1,249 @@
 {% set post_hook_sql %}{% raw %}
-create or replace table  MSR_DB.MAPLEMONK.MSR_DB_EasyEcom_FACT_ITEMS as 
-      with 
-      orders as 
-      (
-            select *
-            from (
-            select *,row_number()over(partition by order_id,invoice_id order by last_update_date desc) as rw from  MSR_DB.MAPLEMONK.EasyEcom_MSR_Trader_EasyEcom_CUSTOMER_ORDERS c 
-      ) a
-      where rw =1
-      ),
+CREATE OR REPLACE TABLE msr_db.maplemonk.msr_wh_EasyEcom_FACT_ITEMS AS
 
-      first_order as
-      (
-            select *
-            from (
-            select *,row_number()over(partition by contact_num order by order_date asc) as rw from  MSR_DB.MAPLEMONK.EasyEcom_MSR_Trader_EasyEcom_CUSTOMER_ORDERS c 
-      ) a
-      where rw =1
-      ),
+WITH
+orders AS (
+    SELECT *
+    FROM (
+        SELECT *,
+               ROW_NUMBER() OVER (PARTITION BY order_id, invoice_id ORDER BY last_update_date DESC) AS rw
+        FROM msr_db.maplemonk.EasyEcom_msr_trader_easyecom_CUSTOMER_ORDERS c
+    ) a
+    WHERE rw = 1
+),
 
-      pick_up_dates as 
-      (
-        select * 
-            from
-                (select  o.ORDER_ID,
-                          A.Value:suborder_id Suborder_id,
-                          o.invoice_id,
-                          o.reference_code,
-                          o.shipping_history,
-                          B.value:time::timestamp picked_up_time
-                          ,row_number() over (partition by A.Value:suborder_id order by B.value:time::timestamp) rw
+first_order AS (
+    SELECT *
+    FROM (
+        SELECT *,
+               ROW_NUMBER() OVER (PARTITION BY contact_num ORDER BY order_date ASC) AS rw
+        FROM msr_db.maplemonk.EasyEcom_msr_trader_easyecom_CUSTOMER_ORDERS c
+    ) a
+    WHERE rw = 1
+),
 
-                    from orders o ,LATERAL FLATTEN (INPUT => o.SUBORDERS) A, LATERAL FLATTEN (INPUT => parse_json(o.shipping_history)) B
-                    where lower(B.value:status) like any ('picked up', 'pickupdone')
-            )
-            where rw =1
+pick_up_dates AS (
+    SELECT *
+    FROM (
+        SELECT
+            A.value:suborder_id::VARCHAR AS suborder_id,
+            COALESCE(TRY_TO_TIMESTAMP(B.value:time::VARCHAR, 'DD Mon YYYY, HH24:MI'),
+                     TRY_TO_TIMESTAMP(B.value:time::VARCHAR)) AS picked_up_time,
+            ROW_NUMBER() OVER (
+                PARTITION BY A.value:suborder_id::VARCHAR
+                ORDER BY COALESCE(TRY_TO_TIMESTAMP(B.value:time::VARCHAR, 'DD Mon YYYY, HH24:MI'),
+                                  TRY_TO_TIMESTAMP(B.value:time::VARCHAR))
+            ) AS rw
+        FROM orders o,
+             LATERAL FLATTEN(INPUT => o.suborders) A,
+             LATERAL FLATTEN(INPUT => PARSE_JSON(o.shipping_history)) B
+        WHERE LOWER(B.value:status::VARCHAR) LIKE ANY ('picked up', 'pickupdone')
+    )
+    WHERE rw = 1
+),
 
-      ),
+intransit_dates AS (
+    SELECT *
+    FROM (
+        SELECT
+            A.value:suborder_id::VARCHAR AS suborder_id,
+            COALESCE(TRY_TO_TIMESTAMP(B.value:time::VARCHAR, 'DD Mon YYYY, HH24:MI'),
+                     TRY_TO_TIMESTAMP(B.value:time::VARCHAR)) AS intransit_time,
+            ROW_NUMBER() OVER (
+                PARTITION BY A.value:suborder_id::VARCHAR
+                ORDER BY COALESCE(TRY_TO_TIMESTAMP(B.value:time::VARCHAR, 'DD Mon YYYY, HH24:MI'),
+                                  TRY_TO_TIMESTAMP(B.value:time::VARCHAR))
+            ) AS rw
+        FROM orders o,
+             LATERAL FLATTEN(INPUT => o.suborders) A,
+             LATERAL FLATTEN(INPUT => PARSE_JSON(o.shipping_history)) B
+        WHERE LOWER(B.value:status::VARCHAR) LIKE ANY ('in transit', '%arrivedat%')
+    )
+    WHERE rw = 1
+),
 
-       intransit_dates as 
-      (
-     
-            select * 
-            from 
-            (select  o.ORDER_ID,
-                  A.Value:suborder_id Suborder_id,
-                  o.invoice_id,
-                  o.reference_code,
-                  o.shipping_history,
-                  B.value:time::timestamp intransit_time
-                  ,row_number() over (partition by A.Value:suborder_id order by B.value:time::timestamp) rw
+delivery_dates AS (
+    SELECT *
+    FROM (
+        SELECT
+            A.value:suborder_id::VARCHAR AS suborder_id,
+            COALESCE(TRY_TO_TIMESTAMP(B.value:time::VARCHAR, 'DD Mon YYYY, HH24:MI'),
+                     TRY_TO_TIMESTAMP(B.value:time::VARCHAR)) AS delivered_time,
+            ROW_NUMBER() OVER (
+                PARTITION BY A.value:suborder_id::VARCHAR
+                ORDER BY COALESCE(TRY_TO_TIMESTAMP(B.value:time::VARCHAR, 'DD Mon YYYY, HH24:MI'),
+                                  TRY_TO_TIMESTAMP(B.value:time::VARCHAR))
+            ) AS rw
+        FROM orders o,
+             LATERAL FLATTEN(INPUT => o.suborders) A,
+             LATERAL FLATTEN(INPUT => PARSE_JSON(o.shipping_history)) B
+        WHERE LOWER(B.value:status::VARCHAR) = 'delivered'
+    )
+    WHERE rw = 1
+),
 
-            from orders o ,LATERAL FLATTEN (INPUT => o.SUBORDERS) A, LATERAL FLATTEN (INPUT => parse_json(o.shipping_history)) B
-            where lower(B.value:status) like any ('in transit', '%arrivedat%')
-            ) where rw = 1
+lines AS (
+    SELECT
+        o.PIN_CODE AS pincode,
+        o.carrier_id,
+        o.courier,
+        o.customer_name,
+        o.email,
+        o.contact_num,
+        o.MARKETPLACE,
+        o.MARKETPLACE_ID,
+        o.ORDER_ID,
+        A.value:suborder_id::VARCHAR AS suborder_id,
+        o.invoice_id,
+        o.reference_code,
+        o.manifest_date,
+        o.shipping_last_update_date,
+        o.shipping_status,
+        o.awb_number AS awb,
+        A.value:marketplace_sku::VARCHAR AS sku,
+        A.value:sku::VARCHAR AS master_sku,
+        A.value:sku_type::VARCHAR AS sku_type,
+        A.value:product_id::VARCHAR AS product_id,
+        A.value:suborder_num::VARCHAR AS marketplace_lineitem_id,
+        A.value:productName::VARCHAR AS productname,
+        CASE WHEN o.pickup_country = 'India' THEN 'INR' END AS CURRENCY,
+        UPPER(o.CITY::VARCHAR) AS City,
+        UPPER(o.STATE::VARCHAR) AS State,
+        o.order_status,
+        o.ORDER_Date,
+        IFNULL(TRY_TO_DOUBLE(REPLACE(A.value:total_shipping_charge::VARCHAR, ',', '')), 0) AS shipping_price,
+        TRY_TO_NUMBER(A.value:item_quantity::VARCHAR) AS number_of_products_in_combo,
+        TRY_TO_NUMBER(A.value:suborder_quantity::VARCHAR) AS suborder_quantity,
+        TRY_TO_NUMBER(A.value:shipped_quantity::VARCHAR) AS shipped_quantity,
+        TRY_TO_NUMBER(A.value:returned_quantity::VARCHAR) AS returned_quantity,
+        TRY_TO_NUMBER(A.value:cancelled_quantity::VARCHAR) AS cancelled_quantity,
+        TRY_TO_DOUBLE(REPLACE(A.value:selling_price::VARCHAR, ',', '')) AS selling_price,
+        TRY_TO_DOUBLE(REPLACE(A.value:mrp::VARCHAR, ',', '')) AS suborder_mrp,
+        IFNULL(TRY_TO_DOUBLE(A.value:tax::VARCHAR), 0) AS Tax,
+        A.value:category::VARCHAR AS category,
+        TRY_TO_DOUBLE(o.total_discount::VARCHAR) AS total_discount,
+        CASE WHEN fo.order_id = o.order_id THEN 'New' ELSE 'Repeat' END AS new_customer_flag,
+        CASE WHEN DATE_TRUNC('month', TRY_TO_DATE(LEFT(fo.order_date::VARCHAR, 10)))
+                = DATE_TRUNC('month', TRY_TO_DATE(LEFT(o.order_date::VARCHAR, 10)))
+             THEN 'New' ELSE 'Repeat' END AS new_customer_flag_month,
+        o.company_name AS Warehouse_Name,
+        CASE
+            WHEN o.shipping_STATUS IN ('In Transit', 'Shipment Created')
+                THEN DATEDIFF(day, TRY_TO_DATE(LEFT(o.ORDER_Date::VARCHAR, 10)), CURRENT_DATE())
+            WHEN o.shipping_STATUS IN ('Delivered', 'Delivered To Origin')
+                THEN DATEDIFF(day, TRY_TO_DATE(LEFT(o.ORDER_Date::VARCHAR, 10)),
+                                   TRY_TO_DATE(LEFT(o.shipping_last_update_date::VARCHAR, 10)))
+        END::INT AS Days_in_Shipment,
+        o.marketplace AS Channel,
+        o.payment_mode,
+        o.import_date,
+        o.last_update_date,
+        o.pickup_pin_code AS pickup_pincode,
+        ROW_NUMBER() OVER (PARTITION BY A.value:suborder_id::VARCHAR ORDER BY o.last_update_date DESC) AS rw
+    FROM orders o
+    LEFT JOIN first_order fo
+        ON fo.contact_num = o.contact_num
+    , LATERAL FLATTEN(INPUT => o.suborders, OUTER => TRUE) A
+),
 
-      ),
+s AS (
+    SELECT l.*,
+           CASE WHEN l.returned_quantity > 0
+                THEN COALESCE(l.selling_price, l.suborder_mrp) * l.returned_quantity
+                     / NULLIF(l.number_of_products_in_combo, 0)
+           END AS return_sales,
+           CASE WHEN l.cancelled_quantity > 0
+                THEN COALESCE(l.selling_price, l.suborder_mrp)
+           END AS cancel_sales,
+           CASE WHEN l.returned_quantity > 0 THEN 1 ELSE 0 END AS IS_REFUND,
+           -1 * COALESCE(
+                l.total_discount
+                * (CASE WHEN COALESCE(l.selling_price, l.suborder_mrp) = 0 THEN 1
+                        ELSE COALESCE(l.selling_price, l.suborder_mrp) END
+                   / CASE WHEN SUM(COALESCE(l.selling_price, l.suborder_mrp)) OVER (PARTITION BY l.order_id) = 0 THEN 1
+                          ELSE SUM(COALESCE(l.selling_price, l.suborder_mrp)) OVER (PARTITION BY l.order_id) END),
+                0) AS discount
+    FROM lines l
+)
 
-     delivery_dates as 
-      (
-     
-            select * 
-            from 
-            (select  o.ORDER_ID,
-                  A.Value:suborder_id Suborder_id,
-                  o.invoice_id,
-                  o.reference_code,
-                  o.shipping_history,
-                  B.value:time::timestamp delivered_time
-                  ,row_number() over (partition by A.Value:suborder_id order by B.value:time::timestamp) rw
-
-            from orders o ,LATERAL FLATTEN (INPUT => o.SUBORDERS) A, LATERAL FLATTEN (INPUT => parse_json(o.shipping_history)) B
-            where lower(B.value:status) like 'delivered'
-            ) where rw = 1
-
-      )
-
-
-      select
-            pincode,
-            s.source_pincode,
-            upper(Marketplace) as SHOP_NAME,
-            carrier_id,
-            upper(courier) as courier,
-            upper(customer_name) customer_name,
-            email,
-            contact_num,
-            upper(MARKETPLACE) marketplace,
-            MARKETPLACE_ID,
-            s.ORDER_ID,
-            s.Suborder_id,
-            s.invoice_id,
-            s.reference_code,
-		s.Marketplace_LineItem_ID,
-            manifest_date,
-            shipping_Last_update_date shipping_last_update_date,
-			case when lower(shipping_status) = 'delivered' then shipping_last_update_date end as Delivered_Date,
-            upper(shipping_status) shipping_status,
-			awb,
-            replace(s.SKU, '"','') SKU,
-            upper(replace(sku_type, '"','')) sku_type,
-            PRODUCT_ID,
-            upper(replace(PRODUCTNAME, '"','')) PRODUCTNAME,
-            CURRENCY,
-            IS_REFUND,
-            upper(City) City,
-            upper(State) State,
-            upper(order_status) order_Status,
-            ORDER_Date,
-            SHIPPING_PRICE,
-            number_of_products_in_combo,
-            suborder_quantity,
-            shipped_quantity,
-            returned_quantity,
-            cancelled_quantity,
-            return_sales,
-            cancel_sales,
-            Tax,
-            suborder_mrp,
-            upper(replace(s.category, '"','')) category,
-            discount,
-            selling_price,
-            coalesce(suborder_mrp,0)*suborder_quantity as mrp_sales,
-            case when (mrp_sales is null or mrp_sales<selling_price) then discount else mrp_sales-selling_price end Discount_MRP,
-            new_customer_flag,
-            new_customer_flag_month,
-            upper(Warehouse_Name) Warehouse_name,
-            Days_in_Shipment,
-            upper(Channel) Channel,
-            upper(payment_mode) Payment_mode,
-            import_date,
-            last_update_date,
-            pd.picked_up_time,
-            id.intransit_time,
-            dd.delivered_time,
-            upper(p.name) as mapped_product_name,
-            upper(p.category) as mapped_Category,
-            upper(p.sub_category) as mapped_sub_category
-      from
-      (
-            select
-                  o.PIN_CODE as pincode,
-                  o.MARKETPLACE as SHOP_NAME,
-                  o.carrier_id,
-                  o.courier,
-                  o.customer_name,
-                  o.email,
-                  o.contact_num,
-                  o.MARKETPLACE,
-                  o.MARKETPLACE_ID,
-                  o.ORDER_ID,
-                  A.Value:suborder_id Suborder_id,
-                  o.invoice_id,
-                  o.reference_code,
-                  o.manifest_date,
-                  o.shipping_Last_update_date shipping_last_update_date,
-                  o.shipping_status,
-			o.awb_number awb,
-                  A.Value:marketplace_sku as sku,
-                  A.Value:sku_type sku_type,
-                  A.Value:product_id PRODUCT_ID,
-			A.Value:suborder_num Marketplace_LineItem_ID,
-                  A.Value:productName PRODUCTNAME,
-                  case when o.pickup_country='India' then 'INR' end as CURRENCY,
-                  case when A.Value:returned_quantity::int >0 then 1 else 0 end as IS_REFUND,
-                  upper(o.CITY::varchar) City,
-                  upper(o.STATE::varchar) State,
-                  o.order_status,
-                  o.ORDER_Date as ORDER_Date,
-                  ifnull(A.Value:total_shipping_charge::float,0) as SHIPPING_PRICE,
-                  A.Value:item_quantity::int as number_of_products_in_combo,
-                  A.Value:suborder_quantity::int suborder_quantity,
-                  A.Value:shipped_quantity::int shipped_quantity,
-                  A.Value:returned_quantity::int returned_quantity,
-                  A.Value:cancelled_quantity::int cancelled_quantity,
-                  case when try_to_double(replace(A.Value:selling_price,'"','')) is null then A.Value:mrp::float
-                        when replace(A.Value:selling_price,',','') is null then 0 
-                        else replace(replace(A.Value:selling_price,',',''),'"','')::float end selling_price,
-                  case when returned_quantity > 0 then selling_price*returned_quantity/A.Value:item_quantity end as return_sales,
-                  case when cancelled_quantity > 0 then selling_price end cancel_sales,
-                  ifnull(A.Value:TAX::float,0) Tax,
-                  A.Value:mrp::float as suborder_mrp,
-                  A.Value:category category,
-                  -1*(coalesce(o.total_discount*(case when selling_price=0 then 1 else selling_price end/case when sum(selling_price)over (partition by o.order_id) = 0 then 1 else sum(selling_price)over (partition by o.order_id) end ),0)::float) as discount ,
-                  case when fo.order_id = o.order_id then 'New' else 'Repeat' end as new_customer_flag,
-                  case when date_trunc('month',fo.order_date::date) = date_trunc('month',o.order_date::date) then 'New' else 'Repeat' end as new_customer_flag_month,
-                  o.company_name as Warehouse_Name,
-                  case when o.shipping_STATUS in ('In Transit', 'Shipment Created') then datediff(day,date(o.ORDER_Date), getdate())
-                        when o.shipping_STATUS in ('Delivered','Delivered To Origin') then datediff(day,date(o.ORDER_Date),date(o.shipping_Last_update_date)) end::int as Days_in_Shipment,
-                  o.marketplace as Channel,
-                  o.payment_mode,
-                  o.import_date,
-                  o.last_update_date,
-                  o.pickup_pin_code source_pincode,
-                  row_number() over (partition by A.Value:suborder_id order by o.last_update_date desc) rw
-            from orders o 
-            left join first_order fo
-            on fo.contact_num = o.contact_num
-            ,LATERAL FLATTEN (INPUT => o.SUBORDERS)A    
-
-      ) s
-
-      left join pick_up_dates pd
-      on pd.Suborder_id = s.suborder_id
-
-      left join intransit_dates id
-      on id.Suborder_id = s.suborder_id
-
-      left join delivery_dates dd
-      on dd.Suborder_id = s.suborder_id
-
-      left join (select * 
-      from (select skucode, name, category, sub_category, row_number() over (partition by skucode order by 1) rw 
-                  from MSR_DB.MAPLEMONK.sku_master)
-      where rw = 1
-)    p 
-on s.sku = p.skucode 
-where s.rw = 1 ;
-
-create or replace table MSR_DB.MAPLEMONK.MSR_DB_easyecom_returns_intermediate as
-select * from 
-(select ORDER_ID
-    ,INVOICE_ID
-    ,RI.VALUE:"suborder_id" SUBORDER_ID
-    ,REFERENCE_CODE
-    ,CREDIT_NOTE_ID
-    ,credit_note_number
-    ,try_to_timestamp(ORDER_DATE) ORDER_DATE
-    ,try_to_timestamp(INVOICE_DATE) INVOICE_DATE
-    ,try_to_timestamp(RETURN_DATE) RETURN_DATE
-    ,try_to_timestamp(MANIFEST_DATE) MANIFEST_DATE
-    ,try_to_timestamp(IMPORT_DATE) IMPORT_DATE
-    ,try_to_timestamp(LAST_UPDATE_DATE) LAST_UPDATE_DATE
-    ,RI.VALUE:company_product_id COMPANY_PRODUCT_ID
-    ,replace(RI.VALUE:productName,'"','') PRODUCTNAME
-    ,RI.VALUE:product_id PRODUCT_ID
-    ,replace(RI.VALUE:sku,'"','') SKU
-    ,MARKETPLACE
-    ,MARKETPLACE_ID
-    ,REPLACEMENT_ORDER
-    ,replace(RI.VALUE:return_reason,'"','') RETURN_REASON
-    ,ifnull(RI.VALUE:returned_item_quantity::float,0) RETURNED_QUANTITY
-    ,ifnull(RI.Value:credit_note_total_item_excluding_tax::float,0) RETURN_AMOUNT_WITHOUT_TAX
-    ,ifnull(RI.Value:credit_note_total_item_tax::float,0) RETURN_TAX
-    ,ifnull(RI.Value:credit_note_total_item_shipping_charge::float,0) RETURN_SHIPPING_CHARGE
-    ,ifnull(RI.VALUE:credit_note_total_item_miscellaneous::float,0) RETURN_MISC
-    ,ifnull(RI.Value:credit_note_total_item_excluding_tax::float,0) + ifnull(RI.Value:credit_note_total_item_tax::float,0) + ifnull(RI.Value:credit_note_total_item_shipping_charge::float,0)+ifnull(RI.VALUE:credit_note_total_item_miscellaneous::float,0) TOTAL_RETURN_AMOUNT
-    ,row_number() over (partition by Order_ID, Invoice_ID, REFERENCE_CODE, RI.VALUE:"suborder_id",credit_note_id, credit_note_number order by try_to_timestamp(LAST_UPDATE_DATE) desc) rw 
-from MSR_DB.MAPLEMONK.EasyEcom_MSR_Trader_EasyEcom_RETURNS R, LATERAL flatten(INPUT => R.ITEMS) RI
-)where rw = 1;
+SELECT
+    s.pincode,
+    UPPER(s.Marketplace) AS SHOP_NAME,
+    s.carrier_id,
+    UPPER(s.courier) AS courier,
+    UPPER(s.customer_name) AS customer_name,
+    s.email,
+    s.contact_num,
+    UPPER(s.MARKETPLACE) AS marketplace,
+    s.MARKETPLACE_ID,
+    s.ORDER_ID,
+    s.suborder_id,
+    s.invoice_id,
+    s.reference_code,
+    s.Marketplace_LineItem_ID,
+    TRY_TO_TIMESTAMP(s.manifest_date::VARCHAR) AS manifest_date,
+    TRY_TO_TIMESTAMP(s.shipping_last_update_date::VARCHAR) AS shipping_last_update_date,
+    CASE WHEN LOWER(s.shipping_status) = 'delivered'
+         THEN TRY_TO_TIMESTAMP(s.shipping_last_update_date::VARCHAR) END AS Delivered_Date,
+    UPPER(s.shipping_status) AS shipping_status,
+    s.awb,
+    s.SKU,
+    s.master_sku,
+    UPPER(s.sku_type) AS sku_type,
+    s.PRODUCT_ID,
+    UPPER(s.PRODUCTNAME) AS PRODUCTNAME,
+    s.CURRENCY,
+    s.IS_REFUND,
+    UPPER(s.City) AS City,
+    UPPER(s.State) AS State,
+    UPPER(s.order_status) AS order_Status,
+    s.ORDER_Date,
+    s.SHIPPING_PRICE,
+    s.number_of_products_in_combo,
+    s.suborder_quantity,
+    s.shipped_quantity,
+    s.returned_quantity,
+    s.cancelled_quantity,
+    s.return_sales,
+    s.cancel_sales,
+    s.Tax,
+    s.suborder_mrp,
+    UPPER(s.category) AS category,
+    s.discount,
+    s.selling_price,
+    COALESCE(s.suborder_mrp, 0) * s.suborder_quantity AS mrp_sales,
+    CASE WHEN (COALESCE(s.suborder_mrp, 0) * s.suborder_quantity) IS NULL
+              OR (COALESCE(s.suborder_mrp, 0) * s.suborder_quantity) < s.selling_price
+         THEN s.discount
+         ELSE (COALESCE(s.suborder_mrp, 0) * s.suborder_quantity) - s.selling_price
+    END AS Discount_MRP,
+    s.new_customer_flag,
+    s.new_customer_flag_month,
+    UPPER(s.Warehouse_Name) AS Warehouse_name,
+    s.Days_in_Shipment,
+    UPPER(s.Channel) AS Channel,
+    UPPER(s.payment_mode) AS Payment_mode,
+    s.import_date,
+    s.last_update_date,
+    s.pickup_pincode,
+    pd.picked_up_time,
+    id.intransit_time,
+    dd.delivered_time,
+    NULL::VARCHAR AS mapped_product_name,
+    NULL::VARCHAR AS mapped_Category,
+    NULL::VARCHAR AS size,
+    NULL::VARCHAR AS color,
+    NULL::NUMBER  AS mrp,
+    NULL::NUMBER  AS cogs,
+    NULL::NUMBER  AS sku_tax_rate,
+    NULL::VARCHAR AS product_image_url,
+    NULL::VARCHAR AS product_type,
+    s.SKU AS commonsku
+FROM s
+LEFT JOIN pick_up_dates pd ON pd.suborder_id = s.suborder_id
+LEFT JOIN intransit_dates id ON id.suborder_id = s.suborder_id
+LEFT JOIN delivery_dates dd ON dd.suborder_id = s.suborder_id
+WHERE s.rw = 1;
 {% endraw %}{% endset %}
 {{ config(
     materialized='table',
