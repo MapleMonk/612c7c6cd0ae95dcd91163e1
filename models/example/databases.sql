@@ -26,21 +26,28 @@ WITH marketing_spends AS (
     GROUP BY 1
 ),
 
-gokwik_orders_raw AS (
+gokwik_deduped AS (
     SELECT
         COALESCE(
             TRY_TO_TIMESTAMP("Created At", 'DD/MM/YYYY HH12:MI AM')::DATE,
             TRY_TO_DATE("Created At")
         ) AS report_date,
-        LOWER(TRIM(NVL("Merchant Order Status", ''))) AS order_status,
-        LOWER(TRIM(NVL("Payment Method", '')))        AS payment_method,
-        LOWER(TRIM(NVL("Utm Source", '')))            AS utm_source,
-        LOWER(TRIM(NVL("Utm Medium", '')))            AS utm_medium,
-        LOWER(TRIM(NVL("Utm Campaign", '')))          AS utm_campaign,
-        LOWER(TRIM(NVL("Coupon Code", '')))           AS coupon_code,
-        NVL("Grand Total"::FLOAT, 0)                  AS grand_total,
-        NVL("Gyftr Amount"::FLOAT, 0)                 AS gyftr_amount
+        LOWER(TRIM(NVL("Merchant Order Status", '')))                AS order_status,
+        LOWER(TRIM(NVL("Payment Method", '')))                       AS payment_method,
+        LOWER(TRIM(NVL("Utm Source", '')))                           AS utm_source,
+        LOWER(TRIM(NVL("Utm Medium", '')))                           AS utm_medium,
+        LOWER(TRIM(NVL("Utm Campaign", '')))                         AS utm_campaign,
+        LOWER(TRIM(NVL("Coupon Code", '')))                          AS coupon_code,
+        COALESCE(TRY_TO_DOUBLE(TRIM("Grand Total"::VARCHAR)), 0)     AS grand_total,
+        COALESCE(TRY_TO_DOUBLE(TRIM("Gyftr Amount"::VARCHAR)), 0)    AS gyftr_amount
     FROM datalake_db.beardo.gokwik_orders_report_csv_from_mail
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY "Order Number" ORDER BY _AIRBYTE_NORMALIZED_AT DESC,_AIRBYTE_EMITTED_AT DESC) = 1
+),
+
+gokwik_orders_raw AS (
+    SELECT *
+    FROM gokwik_deduped
+    WHERE order_status != 'cancelled'
 ),
 
 gokwik_classified AS (
