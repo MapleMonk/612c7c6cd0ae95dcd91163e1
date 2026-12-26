@@ -677,7 +677,7 @@ SELECT
   IFNULL(O.TOTAL_SALES, 0) -  ifnull(safe_divide(ifnull(RF_Refund_Value,0),count(*) over(partition by ORDER_ID , 
                                                               DATE(cast(O.Shipping_created_at as timestamp)),
                                                               case when IFNULL(O.TOTAL_SALES, 0) > 0 then 1 else 0 end )),0)  AS TOTAL_SALES,
-  O.Source,
+  CASE WHEN (O.Source = 'EBO ONLINE FULFILLMENT ORDERS' OR REGEXP_CONTAINS(IFNULL(O.Tags,''), r'(^|,\s*)K6(,|$)')) AND EM.Store IS NOT NULL THEN UPPER(TRIM(EM.Store)) ELSE O.Source END AS Source,
   O.MOMENTS_COUNT,
   O.DAYSTOCONVERT,
   O.SHOPIFYQL_FIRSTVISIT_UTM_SOURCE,
@@ -687,7 +687,7 @@ SELECT
   O.Shopifyql_LAST_VISIT_NON_UTM_SOURCE,
   O.Shopifyql_FIRSTVISIT_UTM_MEDIUM,
   O.Shopifyql_LAST_MOMENT_UTM_MEDIUM,
-  case when O.SHOP_NAME like '%POS%' then O.SOURCE ELSE O.FINAL_UTM_CHANNEL end FINAL_UTM_CHANNEL,
+  case when O.SHOP_NAME like '%POS%' then (CASE WHEN (O.Source = 'EBO ONLINE FULFILLMENT ORDERS' OR REGEXP_CONTAINS(IFNULL(O.Tags,''), r'(^|,\s*)K6(,|$)')) AND EM.Store IS NOT NULL THEN UPPER(TRIM(EM.Store)) ELSE O.SOURCE END) ELSE O.FINAL_UTM_CHANNEL end FINAL_UTM_CHANNEL,
   O.FINAL_UTM_CAMPAIGN,
   O.FINAL_UTM_SOURCE,
   O.Referrer_Name,
@@ -718,6 +718,16 @@ LEFT JOIN
      zouk-wh.maplemonk.Shopify_All_customers_addresses) AS CD
   ON JSON_EXTRACT_SCALAR(O.CUSTOMER, '$.id') = CAST(CD.customer_id AS STRING)
   AND cast(CD.rowid as int) = 1
+
+
+LEFT JOIN (
+  SELECT UPPER(TRIM(Staff_Name)) AS staff_key, ANY_VALUE(Store) AS Store
+  FROM zouk-wh.MapleMonk.Zouk_EBO_Employee_Mapping
+  WHERE Staff_Name IS NOT NULL
+  GROUP BY 1
+) EM
+  ON EM.staff_key = UPPER(TRIM(REGEXP_EXTRACT(O.Tags, r'staff:([^,]+)')))
+
 
 LEFT JOIN (
       
@@ -988,6 +998,7 @@ LEFT JOIN (
             WHEN LOWER(Utm_Source) LIKE '%kwik%' THEN "Kwikengage Journey"
             WHEN LOWER(Utm_Source) LIKE '%nector%' THEN "Nector"
             WHEN LOWER(Utm_Source) LIKE '%judgeme%' THEN 'Judgeme'
+            WHEN LOWER(Utm_Source) LIKE '%moengage%' THEN 'MoEngage'
             ELSE 'Unowned' END AS GK_Source,
         CASE 
           WHEN LOWER(Utm_Source) LIKE '%kwik%' AND LOWER(Utm_Campaign) LIKE '_vc_%' THEN 'Add To Cart - VC'
@@ -1022,8 +1033,23 @@ LEFT JOIN (
             WHEN LOWER(Utm_Source) LIKE '%kwik%' THEN "Kwikengage Journey"
             WHEN LOWER(Utm_Source) LIKE '%nector%' THEN "Nector"
             WHEN LOWER(Utm_Source) LIKE '%judgeme%' THEN 'Judgeme'
+            WHEN LOWER(Utm_Source) LIKE '%moengage%' THEN 'MoEngage'
             ELSE 'Unowned' END AS GK_Source,
-        Utm_Campaign,
+        CASE 
+          WHEN LOWER(Utm_Source) LIKE '%kwik%' AND LOWER(Utm_Campaign) LIKE '_vc_%' THEN 'Add To Cart - VC'
+          WHEN LOWER(Utm_Source) LIKE '%kwik%' AND LOWER(Utm_Campaign) LIKE 'jr_premium_ba%' THEN 'Premium PDP Browse'
+          WHEN LOWER(Utm_Source) LIKE '%kwik%' AND LOWER(Utm_Campaign) LIKE 'jr_slings_bac%' THEN 'Collection view sling'
+          WHEN LOWER(Utm_Source) LIKE '%kwik%' AND LOWER(Utm_Campaign) LIKE 'jr_backpack_ba%' THEN 'Browse Abandon - Backpack'
+          WHEN LOWER(Utm_Source) LIKE '%kwik%' AND LOWER(Utm_Campaign) LIKE 'jr_office_ba%' THEN 'Browse Abandon - Office'
+          WHEN LOWER(Utm_Source) LIKE '%kwik%' AND LOWER(Utm_Campaign) LIKE 'jr_slings_ba%' THEN 'Browse Abandon - Slings'
+          WHEN LOWER(Utm_Source) LIKE '%kwik%' AND LOWER(Utm_Campaign) LIKE 'jr_office_bac%'  THEN 'Collection view office'
+          WHEN LOWER(Utm_Source) LIKE '%kwik%' AND LOWER(Utm_Campaign) LIKE 'jr_backpack_bac%' THEN 'Collection view Backpack'
+          WHEN LOWER(Utm_Source) LIKE '%kwik%' AND LOWER(Utm_Campaign) LIKE 'jr_all_checkout%' THEN 'Checkout Abandoned'
+          WHEN LOWER(Utm_Source) LIKE '%kwik%' AND LOWER(Utm_Campaign) LIKE 'jr_all_atc%' THEN 'Add To Cart'
+          WHEN LOWER(Utm_Source) LIKE '%bitespeed%' AND LOWER(Utm_Campaign) LIKE 'revamped_ai_calling%' THEN 'AI Calling'
+          WHEN LOWER(Utm_Source) LIKE '%bitespeed%' AND LOWER(Utm_Campaign) LIKE 'jr_atc_%' THEN 'Add To Cart'
+            ELSE Utm_Campaign   
+        END AS Utm_Campaign,
         Utm_Campaign As Campaign,
         Null as Journey_Time,
         Utm_Term,
