@@ -640,12 +640,12 @@ select
     ,NULL AS ACQUSITION_DATE
     ,SKU as SKU_CODE
     ,upper(mapped_product_name) as PRODUCT_NAME_FINAL
-    ,upper(mapped_category) as PRODUCT_CATEGORY
-    ,upper(mapped_sub_category) as PRODUCT_SUB_CATEGORY
+    ,upper(coalesce(category,mapped_category)) as PRODUCT_CATEGORY
+    ,NULL as PRODUCT_SUB_CATEGORY
     ,upper(WAREHOUSE_NAME) WAREHOUSE
     ,pincode
-    ,coalesce(b.source_pincode,null) as source_pincode
-from  MSR_DB.MAPLEMONK.MSR_DB_EasyEcom_FACT_ITEMS b
+    ,coalesce(b.pickup_pincode,null) as source_pincode
+from  msr_wh_EasyEcom_FACT_ITEMS b 
 left join (
             select * 
                 from 
