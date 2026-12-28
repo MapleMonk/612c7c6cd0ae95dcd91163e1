@@ -282,7 +282,7 @@ select b.customer_id
     ,case when lower(b.order_status) in ('cancelled') then quantity::int end cancelled_quantity
 	
     ,b.shopify_new_customer_flag as NEW_CUSTOMER_FLAG
-    ,Upper(b.shopify_acquisition_product) as acquisition_product
+    ,Upper(coalesce(b.product_name,b.shopify_acquisition_product)) as acquisition_product
 	
 	,case	when lower(coalesce(shipmap.final_shipping_status,b.shipping_status, c.shipping_status,d.shipping_status)) in ('delivered','delivered to origin') then datediff(day,date(b.ORDER_TIMESTAMP),date(coalesce(b.shipping_status_update_date,c.shipping_last_update_date::datetime, d.shipping_last_update_date::datetime))) 
 			when lower(coalesce(shipmap.final_shipping_status,b.shipping_status, c.shipping_status,d.shipping_status)) in ('in transit', 'shipment created') then datediff(day,date(b.ORDER_TIMESTAMP), getdate())
