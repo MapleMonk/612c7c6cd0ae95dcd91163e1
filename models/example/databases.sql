@@ -41,7 +41,6 @@ from(
             case
                 when lower(final_utm_channel) in (
                     'affiliates (cps)',
-                    'acload',
                     'ai calling',
                     'amazon pay',
                     'barter google',
