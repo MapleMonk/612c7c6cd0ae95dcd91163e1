@@ -481,64 +481,120 @@ Select
 From daniel_klein_DB.MAPLEMONK.DK_S3_Myntra_Sales_Fact_Items
 
 Union all
+
 Select 
-    customer_id,
-    SHOP_NAME,
-    marketplace,
-    CHANNEL,
-    SOURCE,
-    Final_UTM_Campaign,
-    ORDER_ID,
-    reference_code,
-    PHONE,
-    NAME,
-    EMAIL,
-    SHIPPING_LAST_UPDATE_DATE,
-    SKU,
-    PRODUCT_ID,
-    PRODUCT_NAME,
-    CURRENCY,
-    CITY,
-    STATE,
-    ORDER_STATUS,
-    Order_Date,
-    TRY_TO_DOUBLE(REPLACE(QUANTITY, ',', '')) AS QUANTITY,
-    Cast(GROSS_SALES_BEFORE_TAX as Float) as GROSS_SALES_BEFORE_TAX,
-    DISCOUNT,
-    TAX,
-    SHIPPING_PRICE,
-    Cast(SELLING_PRICE as Float) as SELLING_PRICE,
-    OMS_order_status,
-    SHIPPING_STATUS,
-    FINAL_SHIPPING_STATUS,
-    SALEORDERITEMCODE,
-    SALES_ORDER_ITEM_ID,
-    AWB,
-    PAYMENT_GATEWAY,
-    Payment_Mode,
-    COURIER,
-    DISPATCH_DATE,
-    DELIVERED_DATE,
-    DELIVERED_STATUS,
-    RETURN_FLAG,
-    returned_quantity,
-    returned_sales,
-    cancelled_quantity,
-    NEW_CUSTOMER_FLAG,
-    acquisition_product,
-    Days_in_Shipment,
-    ACQUISITION_DATE,
-    SKU_CODE,
-    PRODUCT_NAME_FINAL,
-    PRODUCT_CATEGORY,
-    PRODUCT_SUB_CATEGORY,
-    WAREHOUSE,
+    null as customer_id,
+    afi.SHOP_NAME,
+    afi.SHOP_NAME as marketplace,
+    afi.SHOP_NAME as CHANNEL,
+    afi.SHOP_NAME as SOURCE,
+    null as Final_UTM_Campaign,
+    afi.ORDER_ID,
+    afi.order_id as reference_code,
+    null as PHONE,
+    null as NAME,
+    null as EMAIL,
+    (UFI.shipping_last_update_date::datetime) as SHIPPING_LAST_UPDATE_DATE,
+    afi.SKU,
+    afi.PRODUCT_ID,
+    afi.PRODUCT_NAME,
+    'INR' asCURRENCY,
+    afi.CITY,
+    afi.STATE,
+    afi.ORDER_STATUS,
+    afi.Order_timestamp as order_date,
+    TRY_TO_DOUBLE(REPLACE(afi.QUANTITY, ',', '')) AS QUANTITY,
+    ifnull(TOTAL_SALES,0)-ifnull(afi.tax,0)+ifnull(DISCOUNT_BEFORE_TAX,0) as GROSS_SALES_BEFORE_TAX,
+    afi.DISCOUNT,
+    afi.TAX,
+    afi.SHIPPING_PRICE,
+    Cast(TOTAL_SALES as Float) as SELLING_PRICE,
+    upper(UFI.order_status) as OMS_order_status,
+    upper(UFI.shipping_status) as SHIPPING_STATUS,
+    upper(coalesce(shipmap.final_shipping_status,UFI.shipping_status)) as FINAL_SHIPPING_STATUS,
+    concat(afi.ORDER_ID,'-',afi.PRODUCT_ID) as SALEORDERITEMCODE,
+    concat(afi.ORDER_ID,'-',afi.PRODUCT_ID) as SALES_ORDER_ITEM_ID,
+    null as AWB,
+    null as PAYMENT_GATEWAY,
+    upper(UFI.payment_mode) as Payment_Mode,
+    UFI.courier as COURIER,
+    UFI.dispatch_date AS DISPATCH_DATE,
+    (UFI.delivery_date) AS DELIVERED_DATE,
+    case when lower(coalesce(shipmap.final_shipping_status,ufi.shipping_status)) = 'delivered' then 1 else 0 end AS DELIVERED_STATUS,
+    afi.is_refund as return_flag,
+    case when afi.is_refund = 1 then quantity::int end returned_quantity,
+    case when afi.is_refund = 1 then total_sales end returned_sales,
+    case when afi.is_refund = 0 and lower(afi.order_status) in ('cancelled') then quantity::int end cancelled_quantity,
+    NULL as NEW_CUSTOMER_FLAG,
+    NULL as ACQUISITION_PRODUCT,
+    case when lower(coalesce(shipmap.final_shipping_status,UFI.shipping_status)) in ('delivered','delivered to origin') then datediff(day,date(afi.ORDER_TIMESTAMP),date((ufi.shipping_last_update_date::datetime))) 
+		 when lower(coalesce( shipmap.final_shipping_status,UFI.shipping_status)) in ('in transit', 'shipment created') then datediff(day,date(afi.ORDER_TIMESTAMP), getdate())
+                         end::int as Days_in_Shipment,
+    NULL AS ACQUSITION_DATE,
+    afi.SKU as SKU_CODE,
+    UPPER(AFI.PRODUCT_NAME) PRODUCT_NAME_FINAL,
+    afi.PRODUCT_CATEGORY,
+    afi.PRODUCT_SUB_CATEGORY,
+    null as warehouse,
     commonsku as commonsku,
     MRP * TRY_TO_DOUBLE(REPLACE(QUANTITY, ',', '')) as MRP,
     NULL as BRAND,
-    'AMAZON OR' as data_source
+    'AMAZON FBA' as data_source
     
-From daniel_klein_DB.MAPLEMONK.DK_S3_AmazonFBA_Sales_Fact_Items
+From daniel_klein_DB.MAPLEMONK.DANIEL_KLEIN_DB_amazon_fact_items afi
+	left join (select * from
+                        (
+							select *
+									,row_number()over(partition by reference_code, sku order by last_update_date desc) rw
+							from  DANIEL_KLEIN_DB.MAPLEMONK.DANIEL_KLEIN_DB_EasyEcom_FACT_ITEMS
+                        ) z
+                        where z.rw = 1 and lower(marketplace) like any ('%amazon%')
+              ) EEFI
+        on AFI.Order_id = EEFI.reference_code and AFI.sku = EEFI.sku
+	
+	left join (select * from (select 
+                    order_id
+                    ,city
+                    ,state
+                    
+                    ,product_id
+                    ,shippingpackagecode
+                    ,SHIPPINGPACKAGESTATUS
+                    ,shipping_status
+                    ,order_status
+                    ,Courier
+                    ,Dispatch_Date
+                    ,Delivery_date
+                    ,Return_flag
+                    ,Return_quantity
+                    ,cancelled_quantity
+                    ,shipping_last_update_date
+                    
+                    ,awb
+                    ,payment_method
+                    ,MARKETPLACE_SKU
+                    ,payment_mode
+                    ,email
+                    ,row_number() over (partition by order_id, product_id order by shipping_last_update_date desc) rw 
+               from  DANIEL_KLEIN_DB.MAPLEMONK.DANIEL_KLEIN_DB_UNICOMMERCE_FACT_ITEMS where lower(marketplace) like any ('%amazon%')) 
+               where rw=1
+               ) UFI
+	on AFI.order_id = UFI.order_id and AFI.sku = UFI.MARKETPLACE_SKU
+
+    left join (
+            select * 
+                from 
+                (
+                    select upper(Shipping_status) shipping_status
+                            ,upper(mapped_status) final_shipping_status
+                            ,row_number() over (partition by lower(shipping_Status) order by 1) rw
+                    from DANIEL_KLEIN_DB.MAPLEMONK.shipment_status_mapping
+                )
+                where rw = 1
+            ) ShipMap
+        on lower(coalesce(EEFI.shipping_status,UFI.shipping_status,afi.ORDER_STATUS)) = lower(ShipMap.shipping_status)
+
+where afi.shop_name = 'AMAZON FBA' and not(afi.order_id like 'S0%')
 
 Union all
 Select 
@@ -657,7 +713,7 @@ Select
     commonsku as commonsku,
     MRP * TRY_TO_DOUBLE(REPLACE(QUANTITY, ',', '')) as MRP,
     NULL as BRAND,
-    data_source
+    'KIOSK' as data_source
     
 From daniel_klein_DB.MAPLEMONK.DK_S3_Kiosk_Sales_Fact_Items
    ;
