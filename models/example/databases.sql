@@ -270,7 +270,7 @@ select b.customer_id
 
 	,coalesce(b.Shipping_created_at,c.manifest_date,d.dispatch_date) AS DISPATCH_DATE
 	
-	,coalesce(c.delivered_date,d.delivered_date,case when b.shipping_status like 'delivered' then b.shipping_status_update_date end) AS DELIVERED_DATE
+	,coalesce(c.delivered_date,d.delivery_date,case when b.shipping_status like 'delivered' then b.shipping_status_update_date end) AS DELIVERED_DATE
 
     ,case when lower(coalesce(shipmap.final_shipping_status,b.shipping_status, c.shipping_status,d.shipping_status)) = 'delivered' then 1 else 0 end AS DELIVERED_STATUS
     
@@ -294,7 +294,7 @@ select b.customer_id
     ,UPPER(b.PRODUCT_CATEGORY) PRODUCT_CATEGORY
     ,upper(b.PRODUCT_SUB_CATEGORY) PRODUCT_SUB_CATEGORY
     ,upper(c.warehouse_name) WAREHOUSE
-    ,coalesce(b.pincode,d.pincode,c.pincode) as pincode
+    ,coalesce(b.pincode,d.shipping_pincode,c.pincode) as pincode
     ,coalesce(c.source_pincode,null) as source_pincode
 	
 from  DEEBACO_DB.MAPLEMONK.DEEBACO_DB_SHOPIFY_FACT_ITEMS b
@@ -313,7 +313,7 @@ left join (select * from (select
                     order_id
                     ,city
                     ,state 
-                    ,pincode
+                    ,shipping_pincode
                     ,saleorderitemcode
                     ,sales_order_item_id
                     ,shippingpackagecode
@@ -322,12 +322,12 @@ left join (select * from (select
                     ,order_status
                     ,Courier
                     ,Dispatch_Date
-                    ,Delivered_date
+                    ,delivery_date
                     ,Return_flag
                     ,Return_quantity
                     ,cancelled_quantity
                     ,shipping_last_update_date
-                    ,days_in_shipment
+                    
                     ,awb
                     ,payment_method
                     ,PAYMENT_MODE
@@ -390,7 +390,7 @@ select
     ,upper(coalesce(EEFI.payment_mode,UFI.payment_mode)) Payment_Mode
     ,Upper(coalesce(EEFI.Courier,UFI.courier)) AS COURIER
     ,coalesce(EEFI.manifest_date,UFI.dispatch_date) AS DISPATCH_DATE
-    ,coalesce(EEFI.delivered_date,UFI.delivered_date) AS DELIVERED_DATE
+    ,coalesce(EEFI.delivered_date,UFI.delivery_date) AS DELIVERED_DATE
     ,case when lower(coalesce(shipmap.final_shipping_status,ufi.shipping_status, eefi.shipping_status)) = 'delivered' then 1 else 0 end AS DELIVERED_STATUS
     ,afi.IS_REFUND AS RETURN_FLAG
     ,case when afi.is_refund = 1 then quantity::int end returned_quantity
@@ -407,7 +407,7 @@ select
     ,UPPER(AFI.PRODUCT_CATEGORY) PRODUCT_CATEGORY
     ,upper(AFI.PRODUCT_SUB_CATEGORY) PRODUCT_SUB_CATEGORY
     ,upper(EEFI.warehouse_name) WAREHOUSE
-    ,coalesce(AFI.pincode,ufi.pincode,EEFI.pincode) as pincode
+    ,coalesce(AFI.pincode,ufi.shipping_pincode,EEFI.pincode) as pincode
     ,coalesce(EEFI.source_pincode,null) as source_pincode
 from  DEEBACO_DB.MAPLEMONK.DEEBACO_DB_AMAZON_FACT_ITEMS AFI
 	
@@ -425,7 +425,7 @@ from  DEEBACO_DB.MAPLEMONK.DEEBACO_DB_AMAZON_FACT_ITEMS AFI
                     order_id
                     ,city
                     ,state
-                    ,pincode
+                    ,shipping_pincode
                     ,product_id
                     ,shippingpackagecode
                     ,SHIPPINGPACKAGESTATUS
@@ -433,22 +433,22 @@ from  DEEBACO_DB.MAPLEMONK.DEEBACO_DB_AMAZON_FACT_ITEMS AFI
                     ,order_status
                     ,Courier
                     ,Dispatch_Date
-                    ,Delivered_date
+                    ,delivery_date
                     ,Return_flag
                     ,Return_quantity
                     ,cancelled_quantity
                     ,shipping_last_update_date
-                    ,days_in_shipment
+                    
                     ,awb
                     ,payment_method
-                    ,MARKETPLACE_SKU
+                    ,SKU
                     ,payment_mode
                     ,email
                     ,row_number() over (partition by order_id, product_id order by shipping_last_update_date desc) rw 
                from  DEEBACO_DB.MAPLEMONK.DEEBACO_DB_UNICOMMERCE_FACT_ITEMS where lower(marketplace) like any ('%amazon%')) 
                where rw=1
                ) UFI
-	on AFI.order_id = UFI.order_id and AFI.sku = UFI.MARKETPLACE_SKU
+	on AFI.order_id = UFI.order_id and AFI.sku = UFI.SKU
 
     left join (
             select * 
@@ -573,26 +573,26 @@ select
     ,payment_mode
     ,COURIER
     ,DISPATCH_DATE AS DISPATCH_DATE
-    ,delivered_date as delivered_date
+    ,delivery_date as delivered_date
     ,case when upper(FINAL_SHIPPING_STATUS) in ('DELIVERED') then 1 end AS DELIVERED_STATUS
     ,return_flag AS RETURN_FLAG
     ,case when return_flag = 1 then suborder_quantity::int end returned_quantity
     ,case when return_flag = 1 then selling_price::float end returned_sales
     ,case when return_flag = 0 and lower(order_status) in ('cancelled') then suborder_quantity::int end cancelled_quantity
-    ,new_customer_flag::varchar as NEW_CUSTOMER_FLAG
+    ,NULL as NEW_CUSTOMER_FLAG
     ,NULL as ACQUISITION_PRODUCT
     ,case when order_status='COMPLETE' then delivered_date::date-order_date::date
             else current_date - order_date::Date end as days_in_shipment
     ,NULL AS ACQUSITION_DATE
-    ,sku_code
-    ,upper(b.product_name_final) PRODUCT_NAME_FINAL
-    ,upper(b.Product_Category) PRODUCT_CATEGORY
-    ,upper(b.product_sub_category) PRODUCT_SUB_CATEGORY
+    ,sku as sku_code
+    ,upper(b.mapped_product_name) PRODUCT_NAME_FINAL
+    ,upper(b.mapped_category) PRODUCT_CATEGORY
+    ,upper(b.mapped_sub_category) PRODUCT_SUB_CATEGORY
     ,upper(warehouse_name) warehouse
-    ,pincode
+    ,shipping_pincode as pincode
     ,null as source_pincode
     
-from DEEBACO_DB.MAPLEMONK.DEEBACO_DB_unicommerce_fact_items b
+from DEEBACO_DB.MAPLEMONK.DEEBACO_DB_unicommerce_fact_items b  
 
 left join (
             select * 
@@ -606,7 +606,70 @@ left join (
                 where rw = 1
             ) ShipMap
         on lower(coalesce(b.shipping_status,b.order_status)) = lower(ShipMap.shipping_status)
-where not(lower(b.marketplace) like any ('%shopify%','%amazon%','%amz%'))
+where not(lower(b.marketplace) like any ('%shopify%','%amazon%','%amz%', '%myntra%'))
+
+UNION ALL 
+
+SELECT
+    NULL::VARCHAR AS customer_id,
+    shop_name,
+    marketplace,
+    CHANNEL,
+    SOURCE,
+    Order_id AS ORDER_ID,
+    Order_id AS reference_code,
+    NULL::VARCHAR AS PHONE,
+    NULL::VARCHAR AS NAME,
+    NULL::VARCHAR AS EMAIL,
+    CAST(shipped_date AS TIMESTAMP) AS SHIPPING_LAST_UPDATE_DATE,
+    SKU AS SKU,
+    CAST(style_id AS VARCHAR) AS PRODUCT_ID,
+    PRODUCT_NAME AS PRODUCT_NAME,
+    NULL::VARCHAR AS CURRENCY,
+    UPPER(CITY) AS city,
+    UPPER(STATE) AS State,
+    UPPER(ORDER_STATUS) AS order_status,
+    CAST(created_date AS DATE) AS Order_Date,
+    CAST(created_date AS TIMESTAMP) AS ORDER_TIME,
+    
+    QUANTITY,
+    IFNULL(SELLING_PRICE, 0) - IFNULL(tax_recovery, 0) AS gross_sales_before_tax,
+    
+    DISCOUNT AS DISCOUNT,
+    tax_recovery AS TAX,
+    shipping_charge AS SHIPPING_PRICE,
+    SELLING_PRICE AS SELLING_PRICE,
+    UPPER(ORDER_STATUS) AS OMS_ORDER_STATUS,
+    UPPER(order_status) AS SHIPPING_STATUS,
+    UPPER(order_status) AS FINAL_SHIPPING_STATUS,
+    NULL::VARCHAR AS SALEORDERITEMCODE,
+    NULL::VARCHAR AS SALES_ORDER_ITEM_ID,
+    NULL::VARCHAR AS AWB,
+    NULL::VARCHAR AS payment_gateway,
+    NULL::VARCHAR AS payment_mode,
+    courier_code AS COURIER,
+    TO_DATE(TRY_TO_TIMESTAMP(shipped_date::VARCHAR)) AS DISPATCH_DATE,
+    CAST(delivered_date AS TIMESTAMP) AS delivered_date,
+    CASE WHEN UPPER(order_status) IN ('DELIVERED') THEN 1 END AS DELIVERED_STATUS,
+    NULL::NUMBER AS RETURN_FLAG,
+    NULL::NUMBER AS returned_quantity,
+    NULL::NUMBER AS returned_sales,
+    NULL::NUMBER AS cancelled_quantity,
+    NULL::varchar AS NEW_CUSTOMER_FLAG,
+    NULL::VARCHAR AS ACQUISITION_PRODUCT,
+    NULL::NUMBER AS days_in_shipment,
+    NULL::DATE AS ACQUISITION_DATE,
+    myntra_sku_code AS sku_code,
+    product_name_final,
+    UPPER(PRODUCT_CATEGORY) PRODUCT_CATEGORY,
+    NULL::VARCHAR AS PRODUCT_SUB_CATEGORY,
+    
+    concat(CAST(seller_warehouse_id AS VARCHAR),'-MYNTRA') AS warehouse,
+    zipcode AS pincode,
+    NULL::VARCHAR AS source_pincode
+  
+    
+FROM DEEBACO_DB.Maplemonk.DEEBACO_MYNTRA_ORDERS_FACT_ITEMS m
 
 ;
 
