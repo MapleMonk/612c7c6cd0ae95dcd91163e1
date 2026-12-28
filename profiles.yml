@@ -1,0 +1,13 @@
+default:
+  target: "dev"
+  outputs:
+    dev:
+      type: "snowflake"
+      account: "vavqosp-xyxx"
+      user: "xyxx_elt_user"
+      role: "ACCOUNTADMIN"
+      database: "XYXX_DB"
+      warehouse: "XYXX_WH"
+      schema: "MAPLEMONK"
+      threads: 10
+      client_session_keep_alive: false
