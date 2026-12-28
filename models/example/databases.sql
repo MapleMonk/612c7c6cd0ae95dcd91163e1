@@ -149,6 +149,7 @@ Daily_Spends AS (
         SUM(IFNULL(CHANNEL_MARGIN, 0)) AS Channel_Margin,
         SUM(IFNULL(other_performance_spend, 0)) AS Other_Performance_Spend,
         SUM(IFNULL(brand_spend, 0)) AS Brand_Spend,
+        SUM(IFNULL(Meta_Spend, 0)) AS Meta_Spend,
 
         SUM(IFNULL(Sales, 0))  
         - SUM(IFNULL(Secondary_Trade_Margin, 0))   
@@ -192,6 +193,90 @@ Daily_Spends AS (
     WHERE DATE(Date) < CURRENT_DATE('Asia/Kolkata')  
     GROUP BY 1, 2, 3, 4, 5, 6   
 ), 
+
+Meta_Return AS (
+    SELECT
+        s.Spend_Date,
+        s.PRODUCT_CATEGORY,
+        s.Collection,
+        IFNULL(r.Revenue, 0) / s.Key_Spend
+          + SAFE_DIVIDE(
+              SUM(IF(s.Key_Spend IS NULL, r.Revenue, 0)) OVER (PARTITION BY COALESCE(s.Spend_Date, r.Spend_Date)),
+              SUM(s.Key_Spend) OVER (PARTITION BY COALESCE(s.Spend_Date, r.Spend_Date))
+            ) AS Revenue_Per_Spend
+    FROM (
+        SELECT
+            Spend_Date,
+            IFNULL(PRODUCT_CATEGORY, '') AS PRODUCT_CATEGORY,
+            IFNULL(Collection, '') AS Collection,
+            SUM(Meta_Spend) AS Key_Spend
+        FROM Daily_Spends
+        GROUP BY 1, 2, 3
+        HAVING Key_Spend > 0
+    ) s
+    FULL OUTER JOIN (
+        SELECT
+            DATE AS Spend_Date,
+            IFNULL(TRIM(UPPER(category)), '') AS PRODUCT_CATEGORY,
+            IFNULL(TRIM(UPPER(collection)), '') AS Collection,
+            SUM(IFNULL(Meta_1D_Conversions_Value, 0)) AS Revenue
+        FROM maplemonk.zouk_MARKETING_CONSOLIDATED
+        WHERE CHANNEL = 'FACEBOOK'
+          AND DATE < CURRENT_DATE('Asia/Kolkata')
+        GROUP BY 1, 2, 3
+    ) r
+      ON r.Spend_Date = s.Spend_Date
+      AND r.PRODUCT_CATEGORY = s.PRODUCT_CATEGORY
+      AND r.Collection = s.Collection
+),
+
+Marketplace_Return AS (
+    SELECT
+        s.Spend_Date,
+        s.Channel,
+        s.PRODUCT_CATEGORY,
+        s.Collection,
+        IFNULL(r.Revenue, 0) / s.Key_Spend
+          + SAFE_DIVIDE(
+              SUM(IF(s.Key_Spend IS NULL, r.Revenue, 0)) OVER (PARTITION BY COALESCE(s.Spend_Date, r.Spend_Date), COALESCE(s.Channel, r.Channel)),
+              SUM(s.Key_Spend) OVER (PARTITION BY COALESCE(s.Spend_Date, r.Spend_Date), COALESCE(s.Channel, r.Channel))
+            ) AS Revenue_Per_Spend
+    FROM (
+        SELECT
+            ds.Spend_Date,
+            m.Channel,
+            IFNULL(ds.PRODUCT_CATEGORY, '') AS PRODUCT_CATEGORY,
+            IFNULL(ds.Collection, '') AS Collection,
+            SUM(ds.Spend) AS Key_Spend
+        FROM Daily_Spends ds
+        JOIN (
+            SELECT DISTINCT
+                LOWER(TRIM(Marketplace)) AS Marketplace,
+                UPPER(Channel) AS Channel
+            FROM maplemonk.Zouk_db_New_Marketplace_Mapping
+            WHERE Marketplace_Segments IN ('E-COMMERCE', 'QUICK-COMMERCE')
+        ) m
+          ON LOWER(ds.Marketplace) = m.Marketplace
+        GROUP BY 1, 2, 3, 4
+        HAVING Key_Spend > 0
+    ) s
+    FULL OUTER JOIN (
+        SELECT
+            DATE AS Spend_Date,
+            CHANNEL AS Channel,
+            IFNULL(TRIM(UPPER(category)), '') AS PRODUCT_CATEGORY,
+            IFNULL(TRIM(UPPER(collection)), '') AS Collection,
+            SUM(IFNULL(CONVERSION_VALUE, 0)) AS Revenue
+        FROM maplemonk.zouk_MARKETING_CONSOLIDATED
+        WHERE CHANNEL NOT IN ('FACEBOOK', 'GOOGLE')
+          AND DATE < CURRENT_DATE('Asia/Kolkata')
+        GROUP BY 1, 2, 3, 4
+    ) r
+      ON r.Spend_Date = s.Spend_Date
+      AND r.Channel = s.Channel
+      AND r.PRODUCT_CATEGORY = s.PRODUCT_CATEGORY
+      AND r.Collection = s.Collection
+),
 
 Combined_Data AS ( 
     SELECT 
@@ -248,6 +333,8 @@ Combined_Data AS (
         COALESCE(ds.Channel_Margin, 0) AS Channel_Margin,
         COALESCE(ds.Other_Performance_Spend, 0) AS Other_Performance_Spend,
         COALESCE(ds.Brand_Spend, 0) AS Brand_Spend,
+        COALESCE(ds.Meta_Spend, 0) AS Meta_Spend,
+        COALESCE(ds.Meta_Spend * mr.Revenue_Per_Spend, 0) AS Meta_Revenue_1_Day,
 
         COALESCE(ds.Net_Sales, 0) AS Net_Sales, 
         COALESCE(ds.Gross_Margin, 0) AS Gross_Margin, 
@@ -267,6 +354,11 @@ Combined_Data AS (
       AND TRIM(dt.Collection) = TRIM(ds.Collection) 
       AND dt.Target_Date = ds.Spend_Date 
       AND IFNULL(ds.Product_Bucket, '') = IFNULL(da.Product_Bucket, '')   
+
+    LEFT JOIN Meta_Return mr
+      ON mr.Spend_Date = ds.Spend_Date
+      AND mr.PRODUCT_CATEGORY = IFNULL(ds.PRODUCT_CATEGORY, '')
+      AND mr.Collection = IFNULL(ds.Collection, '')
 ), 
 
 Final_Data AS ( 
@@ -300,6 +392,10 @@ Final_Data AS (
         cd.Channel_Margin,
         cd.Other_Performance_Spend,
         cd.Brand_Spend,
+        cd.Meta_Spend,
+        cd.Meta_Revenue_1_Day,
+        IF(mm.Marketplace_Segments IN ('E-COMMERCE', 'QUICK-COMMERCE'), cd.Spend, 0) AS Ads_Spend_Marketplace,
+        IF(mm.Marketplace_Segments IN ('E-COMMERCE', 'QUICK-COMMERCE'), IFNULL(cd.Spend * mpr.Revenue_Per_Spend, 0), 0) AS Attributed_Revenue_Marketplace,
 
         cd.Net_Sales, 
         cd.Gross_Margin, 
@@ -339,6 +435,12 @@ Final_Data AS (
 
     LEFT JOIN maplemonk.zouk_prism_level_it_up cc
       ON LOWER(TRIM(cd.PRODUCT_CATEGORY)) = LOWER(TRIM(cc.category))
+
+    LEFT JOIN Marketplace_Return mpr
+      ON mpr.Spend_Date = cd.Date
+      AND mpr.Channel = UPPER(mm.Channel)
+      AND mpr.PRODUCT_CATEGORY = IFNULL(cd.PRODUCT_CATEGORY, '')
+      AND mpr.Collection = IFNULL(cd.Collection, '')
 ) 
 
 SELECT 
@@ -370,6 +472,10 @@ SELECT
     Channel_Margin,
     Other_Performance_Spend,
     Brand_Spend,
+    Meta_Spend,
+    Meta_Revenue_1_Day,
+    Ads_Spend_Marketplace,
+    Attributed_Revenue_Marketplace,
 
     Net_Sales, 
     Gross_Margin, 
