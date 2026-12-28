@@ -403,7 +403,7 @@ Fresh as (
         WHERE (s.branch_code, s.sku_group) NOT IN (
             SELECT branch_code, TRIM(LOWER(sku_group))
             FROM snitch_db.maplemonk.store_fact_items_offline
-            GROUP BY branch_code, sku_group
+            GROUP BY branch_code, TRIM(LOWER(sku_group))
             HAVING MIN(order_date) <= CURRENT_DATE - 30
         )
         GROUP BY s.sku_group, s.branch_code, new_category, m.designs
