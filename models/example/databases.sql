@@ -2,10 +2,11 @@
 create or replace table daniel_klein_DB.MAPLEMONK.DK_S3_Kiosk_Sales_Fact_Items as 
 SELECT
     NULL AS customer_id,
-    'KIOSK' AS SHOP_NAME,
-    'KIOSK' AS marketplace,
-    'KIOSK' AS CHANNEL,
+    a.Remark AS SHOP_NAME,
+    a.Remark AS marketplace,
+    a.Remark AS CHANNEL,
     a.Remark AS SOURCE,
+    a.Remark as data_source,
     NULL AS Final_UTM_Campaign,
     NULL AS ORDER_ID,
     NULL AS reference_code,
