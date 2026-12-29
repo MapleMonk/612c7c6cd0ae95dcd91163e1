@@ -1,0 +1,13 @@
+default:
+  target: "dev"
+  outputs:
+    dev:
+      type: "snowflake"
+      account: "JAOSOVF-UM70410"
+      user: "msranalytics"
+      role: "ACCOUNTADMIN"
+      database: "MSR_DB"
+      warehouse: "MSR_WH"
+      schema: "MAPLEMONK"
+      threads: 10
+      client_session_keep_alive: false
