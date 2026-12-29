@@ -766,6 +766,38 @@ from sales a
 left join mis b 
 on a.date = b.date and a.l1_category = b.l1_category and a.category = b.category
 ;
+
+
+
+
+CREATE OR REPLACE TABLE snitch_db.maplemonk.DASH_inventory_SUMMARY COPY GRANTS AS
+with base as (
+select sku_group,
+    COLOR,
+    FIT,
+    STYLE,
+    COLLAR_MAPPED,
+    SLEEVES_TYPE,
+    occassion,
+    MATERIAL_MAPPED,
+    print_design_mapped
+from snitch_db.maplemonk.base_product 
+qualify row_number() over (partition by sku_group order by online_inventory desc) = 1 
+)
+
+select a.*,
+        COLOR,
+        FIT,
+        STYLE,
+        COLLAR_MAPPED as collar,
+        SLEEVES_TYPE,
+        occassion,
+        MATERIAL_MAPPED as material,
+        print_design_mapped as print,
+from snitch_db.maplemonk.inventory_daily_snapshot_latest a
+left join base b 
+on a.sku_group = b.sku_group 
+;
 {% endraw %}{% endset %}
 {{ config(
     materialized='table',
