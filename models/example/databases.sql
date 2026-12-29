@@ -210,6 +210,38 @@ SELECT
         THEN CAST(cogs.july_2026_cogs AS NUMERIC) * sb.quantity
     ELSE NULL
   END AS COGS_Value
+  ,
+ 
+  CASE WHEN sb.freebie_flag = 1 THEN
+    CASE
+      WHEN sb.Order_Date < DATE '2024-09-01'
+          THEN CAST(cogs.old_cogs AS NUMERIC) * sb.freebie_quantity
+      WHEN sb.Order_Date >= DATE '2024-09-01'
+           AND sb.Order_Date < DATE '2024-11-01'
+          THEN CAST(cogs.sept_2024_cogs AS NUMERIC) * sb.freebie_quantity
+      WHEN sb.Order_Date >= DATE '2024-11-01'
+           AND sb.Order_Date < DATE '2025-02-01'
+          THEN CAST(cogs.nov_cogs AS NUMERIC) * sb.freebie_quantity
+      WHEN sb.Order_Date >= DATE '2025-02-01'
+           AND sb.Order_Date < DATE '2025-09-01'
+          THEN CAST(cogs.feb_cogs AS NUMERIC) * sb.freebie_quantity
+      WHEN sb.Order_Date >= DATE '2025-09-01'
+           AND sb.Order_Date < DATE '2025-12-01'
+          THEN CAST(cogs.sept_2025_cogs AS NUMERIC) * sb.freebie_quantity
+      WHEN sb.Order_Date >= DATE '2025-12-01'
+           AND sb.Order_Date < DATE '2026-03-01'
+          THEN CAST(cogs.dec_2025_cogs AS NUMERIC) * sb.freebie_quantity
+      WHEN sb.Order_Date >= DATE '2026-03-01'
+           AND sb.Order_Date < DATE '2026-05-01'
+          THEN CAST(cogs.march_2026_cogs AS NUMERIC) * sb.freebie_quantity
+      WHEN sb.Order_Date >= DATE '2026-05-01'
+           AND sb.Order_Date < DATE '2026-11-01'
+          THEN CAST(cogs.may_2026_cogs AS NUMERIC) * sb.freebie_quantity
+      WHEN sb.Order_Date >= DATE '2026-11-01'
+          THEN CAST(cogs.july_2026_cogs AS NUMERIC) * sb.freebie_quantity
+      ELSE NULL
+    END
+  END AS Freebie_COGS_Value
 FROM shopify_base sb
 LEFT JOIN code_map cm ON cm.code = UPPER(TRIM(sb.discount_codes))
 LEFT JOIN catalog  c   ON sb.SKU = c.SKU_Code
