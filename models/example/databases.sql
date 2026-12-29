@@ -351,6 +351,132 @@ left join (
     ) ShipMap
 on lower(coalesce(b.shipping_status,c.shipping_status,d.shipping_status,b.ORDER_STATUS)) = lower(ShipMap.shipping_status)
 
+UNION ALL 
+
+select b.customer_id
+    ,upper(b.SHOP_NAME) SHOP_NAME
+    ,upper(b.shop_name) as marketplace
+    ,Upper(b.FINAL_UTM_CHANNEL) AS CHANNEL
+	,Upper(b.FINAL_UTM_SOURCE) AS SOURCE
+    ,b.ORDER_ID
+    ,order_name reference_code
+    ,b.PHONE
+    ,b.NAME
+    ,b.EMAIL
+    ,coalesce(b.shipping_status_update_date,c.shipping_last_update_date::datetime, d.shipping_last_update_date::datetime) AS SHIPPING_LAST_UPDATE_DATE
+    ,b.SKU
+    ,b.PRODUCT_ID
+    ,Upper(b.PRODUCT_NAME) PRODUCT_NAME
+    ,b.CURRENCY
+    ,Upper(b.CITY) As CITY
+    ,Upper(b.STATE) AS State
+    ,Upper(b.ORDER_STATUS) ORDER_STATUS
+    ,b.ORDER_TIMESTAMP::date AS Order_Date
+    ,b.ORDER_TIMESTAMP 
+    ,b.QUANTITY
+	,b.GROSS_SALES_BEFORE_TAX AS GROSS_SALES_BEFORE_TAX
+    ,b.DISCOUNT AS DISCOUNT
+    ,b.TAX
+	,b.SHIPPING_PRICE
+    ,b.TOTAL_SALES AS SELLING_PRICE
+	
+	,UPPER(coalesce(c.order_status,d.order_status)) as OMS_order_status
+	,UPPER(coalesce(b.shipping_status, c.shipping_status,d.shipping_status)) AS SHIPPING_STATUS
+	,upper(coalesce(shipmap.final_shipping_status,b.shipping_status, c.shipping_status,d.shipping_status)) FINAL_SHIPPING_STATUS
+
+    ,b.LINE_ITEM_ID::varchar as SALEORDERITEMCODE
+    ,d.sales_order_item_id as SALES_ORDER_ITEM_ID
+	
+	,coalesce(b.awb,c.awb,d.awb) AWB
+	
+	,upper(replace(parse_json(GATEWAY)[0],'"','')) PAYMENT_GATEWAY
+	,upper(coalesce(c.payment_mode,d.payment_mode)) Payment_Mode
+	
+	,Upper(coalesce(c.Courier,d.courier,b.courier)) AS COURIER
+
+	,coalesce(b.Shipping_created_at,c.manifest_date,d.dispatch_date) AS DISPATCH_DATE
+	
+	,coalesce(c.delivered_date,d.delivered_date,case when b.shipping_status like 'delivered' then b.shipping_status_update_date end) AS DELIVERED_DATE
+
+    ,case when lower(coalesce(shipmap.final_shipping_status,b.shipping_status, c.shipping_status,d.shipping_status)) = 'delivered' then 1 else 0 end AS DELIVERED_STATUS
+    
+	,coalesce(case when b.IS_REFUND=1 and lower(b.order_status) not in ('cancelled') then 1 end,c.IS_REFUND, d.return_flag) AS RETURN_FLAG
+	
+    ,case when RETURN_FLAG = 1 and lower(b.order_status) not in ('cancelled') then ifnull(refund_quantity,0) end returned_quantity
+	,case when RETURN_FLAG = 1 and lower(b.order_status) not in ('cancelled') then ifnull(refund_value,0) end returned_sales
+	
+    ,case when lower(b.order_status) in ('cancelled') then quantity::int end cancelled_quantity
+	
+    ,b.shopify_new_customer_flag as NEW_CUSTOMER_FLAG
+    ,Upper(b.shopify_acquisition_product) as acquisition_product
+	
+	,case	when lower(coalesce(shipmap.final_shipping_status,b.shipping_status, c.shipping_status,d.shipping_status)) in ('delivered','delivered to origin') then datediff(day,date(b.ORDER_TIMESTAMP),date(coalesce(b.shipping_status_update_date,c.shipping_last_update_date::datetime, d.shipping_last_update_date::datetime))) 
+			when lower(coalesce(shipmap.final_shipping_status,b.shipping_status, c.shipping_status,d.shipping_status)) in ('in transit', 'shipment created') then datediff(day,date(b.ORDER_TIMESTAMP), getdate())
+                         end::int as Days_in_Shipment
+	
+    ,b.shopify_acquisition_date AS ACQUSITION_DATE
+    ,b.SKU_CODE
+    ,UPPER(b.PRODUCT_NAME_FINAL) PRODUCT_NAME_FINAL
+    ,UPPER(b.PRODUCT_CATEGORY) PRODUCT_CATEGORY
+    ,upper(b.PRODUCT_SUB_CATEGORY) PRODUCT_SUB_CATEGORY
+    ,upper(c.warehouse_name) WAREHOUSE
+    ,coalesce(b.pincode,d.pincode,c.pincode) as pincode
+    ,coalesce(c.source_pincode,null) as source_pincode
+	
+from  MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS b
+
+left join (select * from
+                        (
+							select *
+									,row_number()over(partition by reference_code,Marketplace_LineItem_ID order by last_update_date desc) rw
+							from  MSR_DB.MAPLEMONK.MSR_DB_EasyEcom_FACT_ITEMS
+                        ) z
+                        where z.rw = 1 and lower(marketplace) like any ('%shopify%')
+              ) c 
+        on replace(b.order_name,'#','') = c.reference_code and b.LINE_ITEM_ID=c.Marketplace_LineItem_ID
+
+left join (select * from (select 
+                    order_id
+                    ,city
+                    ,state 
+                    ,pincode
+                    ,saleorderitemcode
+                    ,sales_order_item_id
+                    ,shippingpackagecode
+                    ,SHIPPINGPACKAGESTATUS
+                    ,shipping_status
+                    ,order_status
+                    ,Courier
+                    ,Dispatch_Date
+                    ,Delivered_date
+                    ,Return_flag
+                    ,Return_quantity
+                    ,cancelled_quantity
+                    ,shipping_last_update_date
+                    ,days_in_shipment
+                    ,awb
+                    ,payment_method
+                    ,PAYMENT_MODE
+                    ,email
+                    ,row_number() over (partition by order_id, split_part(saleorderitemcode,'-',0) order by shipping_last_update_date desc) rw 
+               from  MSR_DB.MAPLEMONK.MSR_DB_UNICOMMERCE_FACT_ITEMS where lower(marketplace) like any ('%shopify%')) 
+               where rw=1
+               ) d
+    on  b.order_id=d.order_id and b.line_item_id=split_part(d.saleorderitemcode,'-',0)
+
+left join (
+    select * 
+        from 
+        (
+            select upper(Shipping_status) shipping_status
+                    ,upper(mapped_status) final_shipping_status
+                    ,row_number() over (partition by lower(shipping_Status) order by 1) rw
+            from MSR_DB.MAPLEMONK.shipment_status_mapping
+        )
+        where rw = 1
+    ) ShipMap
+on lower(coalesce(b.shipping_status,c.shipping_status,d.shipping_status,b.ORDER_STATUS)) = lower(ShipMap.shipping_status)
+
 union all
 
 select 
@@ -441,14 +567,14 @@ from  MSR_DB.MAPLEMONK.MSR_DB_AMAZON_FACT_ITEMS AFI
                     ,days_in_shipment
                     ,awb
                     ,payment_method
-                    ,MARKETPLACE_SKU
+                    ,SKU
                     ,payment_mode
                     ,email
                     ,row_number() over (partition by order_id, product_id order by shipping_last_update_date desc) rw 
                from  MSR_DB.MAPLEMONK.MSR_DB_UNICOMMERCE_FACT_ITEMS where lower(marketplace) like any ('%amazon%')) 
                where rw=1
                ) UFI
-	on AFI.order_id = UFI.order_id and AFI.sku = UFI.MARKETPLACE_SKU
+	on AFI.order_id = UFI.order_id and AFI.sku = UFI.SKU
 
     left join (
             select * 
@@ -514,12 +640,12 @@ select
     ,NULL AS ACQUSITION_DATE
     ,SKU as SKU_CODE
     ,upper(mapped_product_name) as PRODUCT_NAME_FINAL
-    ,upper(mapped_category) as PRODUCT_CATEGORY
-    ,upper(mapped_sub_category) as PRODUCT_SUB_CATEGORY
+    ,upper(coalesce(category,mapped_category)) as PRODUCT_CATEGORY
+    ,NULL as PRODUCT_SUB_CATEGORY
     ,upper(WAREHOUSE_NAME) WAREHOUSE
     ,pincode
-    ,coalesce(b.source_pincode,null) as source_pincode
-from  MSR_DB.MAPLEMONK.MSR_DB_EasyEcom_FACT_ITEMS b
+    ,coalesce(b.pickup_pincode,null) as source_pincode
+from  msr_wh_EasyEcom_FACT_ITEMS b 
 left join (
             select * 
                 from 
