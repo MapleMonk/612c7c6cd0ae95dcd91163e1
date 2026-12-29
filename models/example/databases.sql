@@ -201,7 +201,7 @@ create table if not exists MSR_DB.MAPLEMONK.delivery_pin_tat
        
        left join
         MSR_DB.MAPLEMONK.MSR_DB_CLICKPOST_FACT_ITEMS cf
-       on lower(cf.awb_number) = lower(a.awb)
+       on lower(cf.awb) = lower(a.awb)
        
        left join MSR_DB.MAPLEMONK.marketplace_fulfillment_cutoff b
        on lower(b.marketplace) = lower(a.marketplace)
@@ -237,7 +237,8 @@ create table if not exists MSR_DB.MAPLEMONK.delivery_pin_tat
        ,Source
        ,upper(coalesce(cf.PAYMENT_METHOD, a.payment_mode)) 
        ,a.awb
-       ,ztm."TAT in days"
+       
+       ,ztm.target_tat
        ,ztm.zone
        ,coalesce(cf.pickup_date,a.dispatch_date)
        ,coalesce(cf.delivery_date,a.DELIVERED_DATE)
