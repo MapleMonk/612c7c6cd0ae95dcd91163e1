@@ -1,10 +1,88 @@
+{% set post_hook_sql %}{% raw %}
+CREATE OR REPLACE TABLE DANIEL_KLEIN_DB.MAPLEMONK.DANIEL_KLEIN_DB_amazon_fact_items_intermediate AS
+
+SELECT case when "fulfillment-channel" = 'Merchant' then 'AMAZON' else 'AMAZON FBA' end AS shop_name,
+    "amazon-order-id" AS order_id,
+    "amazon-order-id" AS order_name,
+    NULL AS customer_id,
+    NULL AS phone,
+    NULL AS tags,
+    NULL AS line_item_id,
+    sku,
+    ASIN AS product_id,
+    currency,
+    case when "order-status" in ('Shipped - Returned to Seller', 'Shipped - Returning to Seller','Shipped - Rejected by Buyer','Shipped - Damaged') then 1 else 0 end AS is_refund,
+    upper("ship-city") AS city,
+    upper("ship-state") AS state,
+    "ship-postal-code" AS pincode,
+    "product-name" AS product_name,
+    NULL AS category,
+    "order-status" AS order_status,
+    "Purchase-datetime-PDT" AS order_timestamp,
+    ifnull(TRY_CAST("item-price" AS FLOAT),0) AS line_item_sales,
+    ifnull(TRY_CAST("shipping-price" AS FLOAT),0) AS shipping_price,
+    ifnull(TRY_CAST(QUANTITY AS FLOAT),0) AS quantity,
+    ifnull(TRY_CAST("item-tax" AS FLOAT),0) AS tax,
+    div0(ifnull(TRY_CAST("item-tax" AS FLOAT),0),ifnull(TRY_CAST("item-tax" AS FLOAT),0)+ifnull(TRY_CAST("item-price" AS FLOAT),0)) as tax_rate,
+    ifnull(TRY_CAST("item-promotion-discount" AS FLOAT),0) AS discount,
+    div0(ifnull(TRY_CAST("item-promotion-discount" AS FLOAT),0),(1-tax_rate)) AS discount_before_tax,
+    NULL AS gross_sales_after_tax,
+    line_item_sales - discount_before_tax AS gross_sales_before_tax,
+    NULL AS net_sales_before_tax,
+    ifnull(TRY_CAST("item-price" AS FLOAT),0) - ifnull(TRY_CAST("item-promotion-discount" AS FLOAT),0) AS total_sales,
+    'Amazon' AS source,
+    NULL AS landing_utm_medium,
+    NULL AS landing_utm_source,
+    NULL AS landing_utm_campaign,
+    NULL AS referring_utm_medium,
+    NULL AS referring_utm_source,
+    NULL AS landing_utm_channel,
+    NULL AS referring_utm_channel,
+    NULL AS final_utm_channel,
+    NULL AS new_customer_flag,
+    NULL AS acquisition_channel,
+    NULL AS acquisition_product,
+    ifnull(TRY_CAST("shipping-tax" AS FLOAT),0) AS shipping_tax,
+    ifnull(TRY_CAST("ship-promotion-discount" AS FLOAT),0) AS ship_promotion_discount,
+    ifnull(TRY_CAST("gift-wrap-price" AS FLOAT),0) AS gift_wrap_price,
+    ifnull(TRY_CAST("gift-wrap-tax" AS FLOAT),0) AS gift_wrap_tax
+FROM 
+  (SELECT *,
+         CONVERT_TIMEZONE('UTC','Asia/Kolkata', "purchase-date":: DATETIME) as "Purchase-datetime-PDT"
+  FROM DANIEL_KLEIN_DB.MAPLEMONK.Amazon_DK_GET_FLAT_FILE_ALL_ORDERS_DATA_BY_LAST_UPDATE_GENERAL )X 
+  
+ ; 
+
+ 
+
+
+
+
+CREATE OR REPLACE TABLE DANIEL_KLEIN_DB.MAPLEMONK.DANIEL_KLEIN_DB_amazon_fact_items as 
+      select fi.*,
+             gs.dk_sku as commonsku,
+             gs.product_category,
+             gs.product_sub_category,
+             gs.mrp,
+             gs.catalog_name,
+             gs.bucket_1,
+             gs.bucket_2
+      from DANIEL_KLEIN_DB.MAPLEMONK.DANIEL_KLEIN_DB_amazon_fact_items_intermediate fi
+      
+       LEFT JOIN (SELECT * FROM DANIEL_KLEIN_DB.MAPLEMONK.Google_Sheet_SKU_MASTER 
+                  QUALIFY ROW_NUMBER() OVER (PARTITION BY master_sku ORDER BY master_sku desc) = 1
+                 ) gs
+    ON TRIM(UPPER(fi.sku)) = TRIM(UPPER(gs.master_sku))
+
+;
+{% endraw %}{% endset %}
 {{ config(
-            materialized='table',
-                post_hook={
-                    "sql": "create or replace table daniel_klein_DB.MAPLEMONK.DK_S3_AmazonFBA_Sales_Fact_Items as SELECT NULL AS customer_id, \'AMAZON FBA\' AS SHOP_NAME, \'AMAZON FBA\' AS marketplace, \'AMAZON FBA\' AS CHANNEL, a.Remark AS SOURCE, NULL AS Final_UTM_Campaign, NULL AS ORDER_ID, NULL AS reference_code, NULL AS PHONE, NULL AS NAME, NULL AS EMAIL, NULL AS SHIPPING_LAST_UPDATE_DATE, a.sku AS SKU, NULL AS PRODUCT_ID, NULL AS PRODUCT_NAME, NULL AS CURRENCY, NULL AS CITY, NULL AS STATE, NULL AS ORDER_STATUS, CASE WHEN REGEXP_LIKE(TRIM(ORDER_DATE), \'^[0-9]{2}-[A-Za-z]{3}-[0-9]{2}$\') THEN TO_CHAR( TRY_TO_DATE( REGEXP_REPLACE( TRIM(ORDER_DATE), \'^([0-9]{2}-[A-Za-z]{3}-)([0-9]{2})$\', \'\\120\\2\' ), \'DD-MON-YYYY\' ), \'YYYY-MM-DD\' ) WHEN REGEXP_LIKE(TRIM(ORDER_DATE), \'^[0-9]{2}-[A-Za-z]{3}-[0-9]{4}$\') THEN TO_CHAR( TRY_TO_DATE(TRIM(ORDER_DATE), \'DD-MON-YYYY\'), \'YYYY-MM-DD\' ) WHEN REGEXP_LIKE(TRIM(ORDER_DATE), \'^[0-9]{2}-[0-9]{2}-[0-9]{4}$\') THEN TO_CHAR( TRY_TO_DATE(TRIM(ORDER_DATE), \'MM-DD-YYYY\'), \'YYYY-MM-DD\' ) WHEN REGEXP_LIKE(TRIM(ORDER_DATE), \'^[0-9]{2}/[0-9]{2}/[0-9]{4}$\') THEN TO_CHAR( TRY_TO_DATE(TRIM(ORDER_DATE), \'MM/DD/YYYY\'), \'YYYY-MM-DD\' ) WHEN REGEXP_LIKE(TRIM(ORDER_DATE), \'^[0-9]{4}-[0-9]{2}-[0-9]{2}$\') THEN TO_CHAR( TRY_TO_DATE(TRIM(ORDER_DATE), \'YYYY-MM-DD\'), \'YYYY-MM-DD\' ) WHEN REGEXP_LIKE(TRIM(ORDER_DATE), \'^[0-9]{2}-[A-Za-z]{3}$\') THEN TO_CHAR( TRY_TO_DATE(TRIM(ORDER_DATE) || \'-2026\', \'DD-MON-YYYY\'), \'YYYY-MM-DD\' ) ELSE NULL END AS ORDER_DATE, Cast(a.\"Sold Qty\" as INT) AS QUANTITY, TRY_TO_DOUBLE(REPLACE(a.gmv, \',\', \'\')) AS GROSS_SALES_BEFORE_TAX, NULL AS DISCOUNT, NULL AS TAX, NULL AS SHIPPING_PRICE, TRY_TO_DOUBLE(REPLACE(a.gmv, \',\', \'\')) AS SELLING_PRICE, NULL AS OMS_order_status, NULL AS SHIPPING_STATUS, NULL AS FINAL_SHIPPING_STATUS, NULL AS SALEORDERITEMCODE, NULL AS SALES_ORDER_ITEM_ID, NULL AS AWB, NULL AS PAYMENT_GATEWAY, NULL AS Payment_Mode, NULL AS COURIER, NULL AS DISPATCH_DATE, NULL AS DELIVERED_DATE, NULL AS DELIVERED_STATUS, NULL AS RETURN_FLAG, NULL AS returned_quantity, NULL AS returned_sales, NULL AS cancelled_quantity, NULL AS NEW_CUSTOMER_FLAG, NULL AS acquisition_product, NULL AS Days_in_Shipment, NULL AS ACQUISITION_DATE, a.sku AS SKU_CODE, gs.Catalog_Name AS PRODUCT_NAME_FINAL, gs.product_category AS PRODUCT_CATEGORY, gs.product_sub_category AS PRODUCT_SUB_CATEGORY, NULL AS WAREHOUSE, COALESCE(gs.Master_sku, a.sku) as commonsku, gs.MRP as MRP FROM daniel_klein_DB.maplemonk.DK_S3_AmazonFBA_Sales a LEFT JOIN ( SELECT * FROM DANIEL_KLEIN_DB.MAPLEMONK.Google_Sheet_SKU_MASTER QUALIFY ROW_NUMBER() OVER ( PARTITION BY MASTER_SKU ORDER BY MASTER_SKU ) = 1 ) gs ON TRIM(UPPER(a.sku)) = TRIM(UPPER(gs.MASTER_SKU)) ;",
-                    "transaction": true
-                }
-            ) }}
+    materialized='table',
+    post_hook={
+        "sql": post_hook_sql,
+        "transaction": true
+    }
+) }}
             with sample_data as (
 
                 select * from DANIEL_KLEIN_DB.information_schema.databases
