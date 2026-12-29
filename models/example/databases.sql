@@ -50,13 +50,13 @@ SOCIALISTIC_ALLO AS (
 SELECT *
 FROM
     SOCIALISTIC_ALLO;
-    
+
 
 
 create or replace table  snitch_db.maplemonk.store_replen_6_May2025 as
-    
+
 with Agg_JIT AS (
-    SELECT 
+    SELECT
         "ITEM CODE" AS SKU_CODE,
         BRANCH_CODE,
         SUM(QTY) AS total_jit_qty
@@ -64,7 +64,7 @@ with Agg_JIT AS (
     GROUP BY "ITEM CODE", BRANCH_CODE
 ),
 Agg_L AS (
-    SELECT 
+    SELECT
         ADDLITEMCODE AS SKU_CODE,
         BRANCH_CODE,
         SUM(STOCK_QTY) AS total_stock_qty
@@ -74,13 +74,13 @@ Agg_L AS (
 )
 SELECT S5.*
 FROM SNITCH_DB.MAPLEMONK.store_replen_5_May2025 S5
-  JOIN SNITCH_DB.MAPLEMONK.store_replen_2_May2025 S2 
+  JOIN SNITCH_DB.MAPLEMONK.store_replen_2_May2025 S2
     ON S5.SKU_CODE = S2.logicusercode
     AND S5.BRANCH_CODE = S2.BRANCH_CODE
-  LEFT JOIN Agg_L L 
+  LEFT JOIN Agg_L L
     ON S5.SKU_CODE = L.SKU_CODE
     AND S5.BRANCH_CODE = L.BRANCH_CODE
-  LEFT JOIN Agg_JIT J 
+  LEFT JOIN Agg_JIT J
     ON S5.SKU_CODE = J.SKU_CODE
     AND S5.BRANCH_CODE = J.BRANCH_CODE
 WHERE NOT (S2.FINAL_ROS < 0.6 AND (S5.SOCIALISTIC + COALESCE(L.total_stock_qty, 0) + COALESCE(J.total_jit_qty, 0)) > 6);
@@ -90,7 +90,7 @@ WHERE NOT (S2.FINAL_ROS < 0.6 AND (S5.SOCIALISTIC + COALESCE(L.total_stock_qty, 
 create or replace table  snitch_db.maplemonk.store_replen_6_Nov2025 as
 
 with Agg_JIT AS (
-    SELECT 
+    SELECT
         "ITEM CODE" AS SKU_CODE,
         BRANCH_CODE,
         SUM(QTY) AS total_jit_qty
@@ -98,7 +98,7 @@ with Agg_JIT AS (
     GROUP BY "ITEM CODE", BRANCH_CODE
 ),
 Agg_L AS (
-    SELECT 
+    SELECT
         ADDLITEMCODE AS SKU_CODE,
         BRANCH_CODE,
         SUM(STOCK_QTY) AS total_stock_qty
@@ -108,13 +108,13 @@ Agg_L AS (
 )
 SELECT S4.*
 FROM SNITCH_DB.MAPLEMONK.store_replen_4_Nov2025 S4
-  JOIN SNITCH_DB.MAPLEMONK.store_replen_2_May2025 S2 
+  JOIN SNITCH_DB.MAPLEMONK.store_replen_2_May2025 S2
     ON S4.SKU_CODE = S2.logicusercode
     AND S4.BRANCH_CODE = S2.BRANCH_CODE
-  LEFT JOIN Agg_L L 
+  LEFT JOIN Agg_L L
     ON S4.SKU_CODE = L.SKU_CODE
     AND S4.BRANCH_CODE = L.BRANCH_CODE
-  LEFT JOIN Agg_JIT J 
+  LEFT JOIN Agg_JIT J
     ON S4.SKU_CODE = J.SKU_CODE
     AND S4.BRANCH_CODE = J.BRANCH_CODE
 WHERE NOT (S2.FINAL_ROS < 0.6 AND (S4.ALLOCATED_UNITS + COALESCE(L.total_stock_qty, 0) + COALESCE(J.total_jit_qty, 0)) > 6)
@@ -124,7 +124,7 @@ WHERE NOT (S2.FINAL_ROS < 0.6 AND (S4.ALLOCATED_UNITS + COALESCE(L.total_stock_q
 
 CREATE OR REPLACE TABLE snitch_db.maplemonk.SRU_RPL_5_MARCH_26 AS
 with inv_base_pivot as (
-select * 
+select *
 from snitch_db.maplemonk.SRU_RPL_3_MARCH_26
 ),
 
@@ -144,13 +144,13 @@ SELECT
     SUM(CASE WHEN CAST(sizes_mapped AS STRING) IN ('6XL','46') THEN SOCIALISTIC_ALLOCATED_UNITS ELSE 0 END) AS rpl_6xl,
     SUM(CASE WHEN CAST(sizes_mapped AS STRING) IN ('7XL','48') THEN SOCIALISTIC_ALLOCATED_UNITS ELSE 0 END) AS rpl_7xl,
     SUM(CASE WHEN CAST(sizes_mapped AS STRING) IN ('8XL','50') THEN SOCIALISTIC_ALLOCATED_UNITS ELSE 0 END) AS rpl_8xl
-    
+
 from snitch_db.maplemonk.SRU_RPL_4_MARCH_26
 GROUP BY 1, 2
 ),
 
 joined as(
-select 
+select
 a.BRANCH_CODE,
 a.SKU_GROUP,
 a.CATEGORY,
@@ -205,7 +205,6 @@ left join rpl_output_pivot b
 on a.branch_code = b.branch_code and a.sku_group = b.sku_group
 ),
 
-
 size_count as (
 select
   *,
@@ -256,7 +255,7 @@ from size_count),
 
 unpivot_with_remarks AS (
     SELECT *
-    from replen_remarks 
+    from replen_remarks
     where replen_flag = 'Yes'
 ),
 
@@ -281,17 +280,23 @@ from filtered_initial_replen_output;
 
 
 
-CREATE OR REPLACE TABLE SNITCH_DB.MAPLEMONK.SRU_RPL_6_AUG_26 AS 
+CREATE OR REPLACE TABLE SNITCH_DB.MAPLEMONK.SRU_RPL_6_AUG_26 AS
 with replen_5_output as (
 select *,
-case when SIZES_MAPPED in ('28', '38', '40', '42', '44', '46', '48', 'XS', 'XXL', '3XL', '4XL', '5XL', '6XL', '7XL', '8XL') 
-THEN LEAST(SOCIALISTIC_ALLOCATED_UNITS, 3) 
+case when SIZES_MAPPED in ('28', '38', '40', '42', '44', '46', '48', 'XS', 'XXL', '3XL', '4XL', '5XL', '6XL', '7XL', '8XL')
+THEN LEAST(SOCIALISTIC_ALLOCATED_UNITS, 3)
 when SIZES_MAPPED in ('30', '32', '34', '36', 'S', 'M', 'L', 'XL')
 THEN LEAST(6,SOCIALISTIC_ALLOCATED_UNITS)
-ELSE SOCIALISTIC_ALLOCATED_UNITS 
+ELSE SOCIALISTIC_ALLOCATED_UNITS
 END AS REPLEN_QTY,
-(UPPER(TRIM(SKU)) LIKE 'PP%') AS IS_PREPACK   
+(UPPER(TRIM(SKU)) LIKE 'PP%') AS IS_PREPACK
 from snitch_db.maplemonk.SRU_RPL_5_MARCH_26
+WHERE LOWER(TRIM(SKU)) NOT IN (
+    SELECT LOWER(TRIM(sku))
+    FROM SNITCH_DB.MAPLEMONK.UC_FINAL_ITEM_MASTER
+    WHERE UPPER(TRIM(CATEGORY)) IN ('HOODIES', 'HOODIE', 'SWEATERS', 'SWEATER', 'SWEATSHIRTS', 'SWEATSHIRT', 'JACKETS', 'JACKET')
+      AND sku IS NOT NULL
+)
 QUALIFY ROW_NUMBER() OVER (
         PARTITION BY SKU, branch_code, facility
         ORDER BY allocated_units DESC
@@ -321,7 +326,7 @@ SELECT
     (UPPER(TRIM(COALESCE(SIZE_SKU_CODE, SKU_GROUP))) LIKE 'PP%') AS IS_PREPACK
 FROM snitch_db.maplemonk.OFFLINE_LONG_TAIL_REPLEN_7_26
 WHERE CATEGORY <> 'PERFUMES'
-AND UPPER(TRIM(CATEGORY)) NOT IN ('HOODIES', 'HOODIE', 'SWEATERS', 'SWEATER', 'SWEATSHIRTS', 'SWEATSHIRT', 'JACKETS', 'JACKET')
+  AND UPPER(TRIM(CATEGORY)) NOT IN ('HOODIES', 'HOODIE', 'SWEATERS', 'SWEATER', 'SWEATSHIRTS', 'SWEATSHIRT', 'JACKETS', 'JACKET')
 ),
 
 MAX_ORDER_NUM AS (
@@ -331,7 +336,7 @@ MAX_ORDER_NUM AS (
         FROM snitch_db.maplemonk.b2b_journey
         WHERE order_DATE is not null
           AND order_date >= '2026-07-25'
-                    and RIGHT(order_name, 5) not in 
+                    and RIGHT(order_name, 5) not in
                     ('D1115','A1115','R1115','I1115','M1264','A1264','R1264','N1264', 'I1265', 'A1265','R1265','M1265','N1265','N1260','B1260')
                     AND order_name not like '%QC-%'
                     AND UPPER(order_name) not like '%TEST%'
@@ -342,11 +347,11 @@ MAX_ORDER_NUM AS (
 STORE_DETAILS_UC AS (
     SELECT *
     FROM SNITCH_DB.MAPLEMONK.UC_IMPORT
-), 
+),
 
 COST_PRICE_MAPPING AS (
-    SELECT 
-        sku, 
+    SELECT
+        sku,
         MAX(cost_price) AS cost_price
     FROM SNITCH_DB.MAPLEMONK.UC_FINAL_ITEM_MASTER
     WHERE UPPER(sku) NOT LIKE 'PP%'
@@ -354,7 +359,6 @@ COST_PRICE_MAPPING AS (
 
     UNION ALL
 
-    
     SELECT
         p.sku,
         MAX(c.cost_price) * COALESCE(TRY_TO_NUMBER(REGEXP_SUBSTR(p.sku, '^PP(\\d+)', 1, 1, 'i', 1)), 1) AS cost_price
@@ -370,8 +374,7 @@ SO_number_prep AS (
         r.*,
         LPAD(
             TO_VARCHAR(
-                COALESCE(m.order_name_max, 0)  
-               
+                COALESCE(m.order_name_max, 0)
                 + DENSE_RANK() OVER (
                     PARTITION BY r.branch_code
                     ORDER BY CASE r.facility
@@ -390,18 +393,18 @@ SO_number_prep AS (
 ),
 
 store_details_join AS (
-    SELECT 
-        p.*, 
+    SELECT
+        p.*,
         uc."Short Name",
         uc."Store Name" as store_name,
         CONCAT(COALESCE(LEFT(uc."Short Name", 6),''), COALESCE(p.so_number_5d, '')) AS so_number,
-        CASE 
+        CASE
             WHEN UPPER(TRIM(uc."Store Name")) LIKE '%FOCO%' THEN cosp.cost_price * 1.25
             ELSE cosp.cost_price
         END AS cost_price
     FROM SO_number_prep p
-    LEFT JOIN STORE_DETAILS_UC uc 
-      ON p.branch_code = uc."STORE CODE" 
+    LEFT JOIN STORE_DETAILS_UC uc
+      ON p.branch_code = uc."STORE CODE"
     LEFT JOIN COST_PRICE_MAPPING cosp
       ON LOWER(TRIM(p.sku)) = LOWER(TRIM(cosp.sku))
 ),
@@ -417,17 +420,16 @@ store_details_join_seq AS (
 ),
 
 FINAL_OUTPUT AS (
-select 
+select
 sdj.SO_NUMBER                     AS "Sales Order Code*",
 sdj.SO_NUMBER                     AS "Display Sales Order Code",
 uc."EMAIL ID"                       AS "Notification Email",
 NULL                              AS "Notification Mobile",
 1                                 AS "COD*",
-
 CASE
-    WHEN sdj.IS_PREPACK THEN CONCAT(uc.CHANNEL, '_B2B')                                  
-    WHEN UPPER(TRIM(sdj.FACILITY)) = 'SAPL-NORTH-TAURU' THEN CONCAT(uc.CHANNEL, '_B2B')   
-    WHEN UPPER(TRIM(sdj.FACILITY)) IN ('SAPL-WH1', 'SAPL-WH2') THEN uc.CHANNEL   
+    WHEN sdj.IS_PREPACK THEN CONCAT(uc.CHANNEL, '_B2B')
+    WHEN UPPER(TRIM(sdj.FACILITY)) = 'SAPL-NORTH-TAURU' THEN CONCAT(uc.CHANNEL, '_B2B')
+    WHEN UPPER(TRIM(sdj.FACILITY)) IN ('SAPL-WH1', 'SAPL-WH2') THEN uc.CHANNEL
     ELSE uc.CHANNEL
 END                               AS "Channel",
 NULL                              AS "Priority",
@@ -454,7 +456,7 @@ NULL                              AS "Billing Address Latitude",
 NULL                              AS "Billing Address Longitude",
 uc."Billing Address Phone"          AS "Billing Address Phone",
 NULL                              AS "Combination Identifier",
-NULL                              AS "Combination Description",                          
+NULL                              AS "Combination Description",
 CONCAT(sdj.so_number, sdj.item_seq)   AS "Sale Order Item Code*",
 'STD'                           AS "Shipping Method*",
 sdj.SKU                         AS "Item SKU Code*",
@@ -478,14 +480,14 @@ NULL                           AS "Order Date as dd/mm/yyyy hh:MM:ss",
 NULL                           AS "Channel Order Processing Date as dd/MM/yyyy hh:mm:ss",
 NULL                           AS "Shipping Provider",
 NULL                           AS "Tracking Number",
-IFF(sdj.IS_PREPACK, 1, sdj.REPLEN_QTY) AS "Quantity",   
+IFF(sdj.IS_PREPACK, 1, sdj.REPLEN_QTY) AS "Quantity",
 NULL                           AS "Quantity In Combo",
 NULL                           AS "Prepaid Amount",
 NULL                           AS "Customer Code",
 NULL                           AS "Currency Code",
 NULL                           AS "Customer GSTIN",
 NULL                           AS "Order Total Shipping Charges",
-TO_CHAR(DATEADD('hour', 16, DATEADD('day', 2, CURRENT_DATE()::timestamp_ntz)),'DD-MM-YYYY HH:MI AM') AS "Fulfillment Tat", 
+TO_CHAR(DATEADD('hour', 16, DATEADD('day', 2, CURRENT_DATE()::timestamp_ntz)),'DD-MM-YYYY HH:MI AM') AS "Fulfillment Tat",
 NULL                           AS "Shipping Package Type Code",
 NULL                           AS "Transaction Id",
 NULL                           AS "Transaction Date as dd/MM/yyyy hh:mm:ss",
@@ -499,9 +501,9 @@ NULL                           AS "CHANNEL_ORDER_NUMBER",
 uc.DISCOUNTCODE                AS "DiscountCode",
 uc."ACC CODE"                  AS "GiftMessage",
 'RPL'                          AS "Order_Type",
-CASE WHEN UPPER(TRIM("Facility Code")) = 'SAPL-NORTH-TAURU' AND UPPER(TRIM("Shipping Address State")) = 'HARYANA' 
+CASE WHEN UPPER(TRIM("Facility Code")) = 'SAPL-NORTH-TAURU' AND UPPER(TRIM("Shipping Address State")) = 'HARYANA'
 THEN 'ST'
-WHEN UPPER(TRIM("Facility Code")) IN ('SAPL-WH1', 'SAPL-WH2') AND UPPER(TRIM("Shipping Address State")) = 'KARNATAKA' 
+WHEN UPPER(TRIM("Facility Code")) IN ('SAPL-WH1', 'SAPL-WH2') AND UPPER(TRIM("Shipping Address State")) = 'KARNATAKA'
 THEN 'ST'
 ELSE 'WS' END AS "SaleInvoicePrefix",
 NULL                           AS "ShopifyTags",
@@ -511,7 +513,6 @@ FROM store_details_join_seq sdj
 LEFT JOIN STORE_DETAILS_UC uc
 ON sdj.branch_code = uc."STORE CODE"
 ),
-
 
 SO_FILTER AS (
     SELECT "Sales Order Code*",
@@ -524,7 +525,7 @@ SO_FILTER AS (
 SELECT *
 FROM FINAL_OUTPUT
 WHERE "Sales Order Code*" IN (SELECT "Sales Order Code*" FROM SO_FILTER)
-  AND TRY_TO_NUMBER("STORE-CODE*"::VARCHAR) NOT IN (135,149,39,91,86,40,162,144,159,64,188,166)
+  AND TRY_TO_NUMBER("STORE-CODE*"::VARCHAR) NOT IN (135, 39, 149, 91, 40, 64, 162, 144, 86, 159, 188, 166)
 ORDER BY "STORE-CODE*", "Facility Code"
 ;
 {% endraw %}{% endset %}
