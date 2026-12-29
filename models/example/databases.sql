@@ -15,22 +15,7 @@ CREATE TABLE IF NOT EXISTS MSR_DB.MAPLEMONK.MSR_DB_SKU_MASTER
 
 
 
-create table if not exists MSR_DB.MAPLEMONK.Shopify_ggiysi_new_UTM_Parameters 
-(ID VARCHAR(16777216)
-,NAME VARCHAR(16777216)
-,CREATEDAT VARCHAR(16777216)
-,CUSTOMERJOURNEY VARIANT
-,CUSTOMERJOURNEYSUMMARY VARIANT
-,REFERRERURL VARCHAR(16777216)
-,REFERRALCODE VARCHAR(16777216)
-,LANDINGPAGEURL VARCHAR(16777216)
-,REFERRERDISPLAYTEXT VARCHAR(16777216)
-,LANDINGPAGEDISPLAYTEXT VARCHAR(16777216)
-);
-
-
-
-create table if not exists MSR_DB.MAPLEMONK.Shopify_uircrt_ra_UTM_Parameters 
+create table if not exists MSR_DB.MAPLEMONK.Shopify_MSR_UTM_Parameters 
 (ID VARCHAR(16777216)
 ,NAME VARCHAR(16777216)
 ,CREATEDAT VARCHAR(16777216)
@@ -47,7 +32,7 @@ create table if not exists MSR_DB.MAPLEMONK.Shopify_uircrt_ra_UTM_Parameters
 
 
 
-create or replace table MSR_DB.MAPLEMONK.MSR_DB_Shopify_UTM_Parameters as
+create or replace table MSR_DB.MAPLEMONK.MSR_DB_ggiysi_new_Shopify_UTM_Parameters as
 
 
         
@@ -70,67 +55,19 @@ create or replace table MSR_DB.MAPLEMONK.MSR_DB_Shopify_UTM_Parameters as
                         ,replace(B.Value:"id",'gid://shopify/CustomerVisit/','') Moment_ID
                         ,replace(B.value:"utmParameters":"source",'"','') Last_Moment_UTM_Source
                         ,replace(B.value:"utmParameters":"medium",'"','') Last_Moment_UTM_Medium
-                        ,case when Moments_Count >1 then LastVisit_UTM_Source 
-                                else FirstVisit_UTM_Source end CJSummary_utm_source
+                        ,CASE
+    WHEN TRY_TO_NUMBER(Moments_Count) > 1
+        THEN LastVisit_UTM_Source
+    ELSE FirstVisit_UTM_Source
+ END AS CJSummary_utm_source
                         ,referrerdisplaytext Referrer_Name
                         ,customerjourneysummary
                         ,customerjourney
                         ,coalesce(Last_Moment_UTM_Source,LastVisit_UTM_Source,LastVisit_NON_UTM_Source) ShopifyQL_Unmapped_Last_Source 
                         ,coalesce(Last_Moment_UTM_Medium,LastVisit_UTM_Medium) ShopifyQL_Unmapped_Last_Medium
                         ,rank() over (partition by name order by MOMENT_ID desc) rw
+                        
                         from MSR_DB.MAPLEMONK.Shopify_ggiysi_new_UTM_Parameters A, lateral flatten (INPUT => customerjourney:"moments",OUTER => TRUE) B
-                )
-                where rw=1
-            ) ShopifyQL
-
-        left join (select *
-                from (select *
-                            , row_number() over (partition by lower(concat(ifnull(utm_source,''),ifnull(utm_medium,''))) order by 1) rw
-                        from MSR_DB.MAPLEMONK.UTM_MAPPING)
-                        where rw=1 and lower(concat(ifnull(utm_source,''),ifnull(utm_medium,''))) is not null
-            ) UTM_MAPPING
-        on lower(concat(ifnull(ShopifyQL.ShopifyQL_Unmapped_Last_Source,''),ifnull(ShopifyQL_Unmapped_Last_Medium,''))) = lower(concat(ifnull(UTM_MAPPING.utm_source,''),ifnull(UTM_MAPPING.utm_medium,'')))
-       
-       left join (select *
-                        from (select *
-                                    , row_number() over (partition by lower(utm_source) order by 1) rw
-                                from MSR_DB.MAPLEMONK.utm_mapping)
-                                where rw=1 and UTM_Source is not null
-                    ) UTM_MAPPING_REF
-                on lower(ShopifyQL.referrer_name) = lower(UTM_MAPPING_REF.utm_source)
-
-
-      UNION
-
-        
-    select ShopifyQL.*
-            ,upper(coalesce(UTM_MAPPING.CHANNEL,ShopifyQL.ShopifyQL_Unmapped_Last_Source, UTM_MAPPING_REF.CHANNEL)) as ShopifyQL_MAPPED_CHANNEL
-            ,upper(coalesce(UTM_MAPPING.SOURCE,ShopifyQL.ShopifyQL_Unmapped_Last_Source,UTM_MAPPING_REF.SOURCE)) as ShopifyQL_MAPPED_SOURCE
-    from (select *
-            from (select A.id
-                        ,A.name
-                        ,A.createdat
-                        ,replace(A.customerjourneysummary:"momentsCount",'"','') Moments_Count
-                        ,replace(A.customerjourneysummary:"daysToConversion",'"','') DaysToConvert
-                        ,replace(A.CUSTOMERJOURNEYSUMMARY:"lastVisit":"utmParameters":"source",'"','') LastVisit_UTM_Source
-                        ,replace(A.CUSTOMERJOURNEYSUMMARY:"lastVisit":"utmParameters":"medium",'"','') LastVisit_UTM_Medium
-                        ,replace(A.CUSTOMERJOURNEYSUMMARY:"lastVisit":"source",'"','') LastVisit_NON_UTM_Source
-                        ,replace(A.CUSTOMERJOURNEYSUMMARY:"lastVisit":"utmParameters":"campaign",'"','') LastVisit_UTM_Campaign
-                        ,replace(A.CUSTOMERJOURNEYSUMMARY:"firstVisit":"utmParameters":"source",'"','') FirstVisit_UTM_Source
-                        ,replace(A.CUSTOMERJOURNEYSUMMARY:"firstVisit":"utmParameters":"medium",'"','') FirstVisit_UTM_Medium
-                        ,replace(A.CUSTOMERJOURNEYSUMMARY:"firstVisit":"utmParameters":"campaign",'"','') FirstVisit_UTM_Campaign
-                        ,replace(B.Value:"id",'gid://shopify/CustomerVisit/','') Moment_ID
-                        ,replace(B.value:"utmParameters":"source",'"','') Last_Moment_UTM_Source
-                        ,replace(B.value:"utmParameters":"medium",'"','') Last_Moment_UTM_Medium
-                        ,case when Moments_Count >1 then LastVisit_UTM_Source 
-                                else FirstVisit_UTM_Source end CJSummary_utm_source
-                        ,referrerdisplaytext Referrer_Name
-                        ,customerjourneysummary
-                        ,customerjourney
-                        ,coalesce(Last_Moment_UTM_Source,LastVisit_UTM_Source,LastVisit_NON_UTM_Source) ShopifyQL_Unmapped_Last_Source 
-                        ,coalesce(Last_Moment_UTM_Medium,LastVisit_UTM_Medium) ShopifyQL_Unmapped_Last_Medium
-                        ,rank() over (partition by name order by MOMENT_ID desc) rw
-                        from MSR_DB.MAPLEMONK.Shopify_uircrt_ra_UTM_Parameters A, lateral flatten (INPUT => customerjourney:"moments",OUTER => TRUE) B
                 )
                 where rw=1
             ) ShopifyQL
@@ -156,7 +93,7 @@ create or replace table MSR_DB.MAPLEMONK.MSR_DB_Shopify_UTM_Parameters as
 
 
 
-create or replace table MSR_DB.MAPLEMONK.MSR_DB_CHECKOUT_SOURCE as
+create or replace table MSR_DB.MAPLEMONK.MSR_DB_ggiysi_new_CHECKOUT_SOURCE as
 
 
 
@@ -218,82 +155,16 @@ create or replace table MSR_DB.MAPLEMONK.MSR_DB_CHECKOUT_SOURCE as
                 ) UTM_MAPPING
 		on lower(concat(ifnull(CHECKOUT.CHECKOUT_UTM_SOURCE,''),ifnull(CHECKOUT_UTM_MEDIUM,''))) = lower(concat(ifnull(UTM_MAPPING.utm_source,''),ifnull(UTM_MAPPING.utm_medium,'')))
 	 
-
-      UNION
-
-
-    With CHECKOUT as (
-					WITH 
-                        utm_source_cte AS (
-                          SELECT S.id, UPPER(A.value:"value") AS utm_source
-                          FROM MSR_DB.MAPLEMONK.Shopify_uircrt_ra_ORDERS S, LATERAL FLATTEN(INPUT => note_attributes) A
-                          where (LOWER(S.note_attributes) LIKE any ('%gokwik%','%shopflo%','%utm%') or LOWER(S.tags) LIKE any ('%gokwik%','%shopflo%'))
-                          AND LOWER(A.value:"name") = 'utm_source'
-                        ),
-                        utm_medium_cte AS (
-                          SELECT S.id, UPPER(A.value:"value") AS utm_medium
-                          FROM MSR_DB.MAPLEMONK.Shopify_uircrt_ra_ORDERS S, LATERAL FLATTEN(INPUT => note_attributes) A
-                          where (LOWER(S.note_attributes) LIKE any ('%gokwik%','%shopflo%','%utm%') or LOWER(S.tags) LIKE any ('%gokwik%','%shopflo%'))
-                          AND LOWER(A.value:"name") = 'utm_medium'
-                        ),
-                        utm_campaign_cte AS (
-                          SELECT S.id, UPPER(A.value:"value") AS utm_campaign
-                          FROM MSR_DB.MAPLEMONK.Shopify_uircrt_ra_ORDERS S, LATERAL FLATTEN(INPUT => note_attributes) A
-                          where (LOWER(S.note_attributes) LIKE any ('%gokwik%','%shopflo%','%utm%') or LOWER(S.tags) LIKE any ('%gokwik%','%shopflo%'))
-                          AND LOWER(A.value:"name") = 'utm_campaign'
-                        ),
-                        utm_content_cte AS (
-                          SELECT S.id
-                                  ,UPPER(A.value:"value") AS utm_content
-                          FROM MSR_DB.MAPLEMONK.Shopify_uircrt_ra_ORDERS S, LATERAL FLATTEN(INPUT => note_attributes) A
-                          where (LOWER(S.note_attributes) LIKE any ('%gokwik%','%shopflo%','%utm%') or LOWER(S.tags) LIKE any ('%gokwik%','%shopflo%'))
-                          AND LOWER(A.value:"name") = 'utm_content'
-                        )
-                        
-                        SELECT 
-                          S.id,
-                          S.tags,
-                          source_cte.utm_source AS CHECKOUT_UTM_SOURCE,
-                          medium_cte.utm_medium AS CHECKOUT_UTM_MEDIUM,
-                          campaign_cte.utm_campaign AS CHECKOUT_UTM_CAMPAIGN,
-                          content_cte.utm_content AS CHECKOUT_UTM_CONTENT
-                        FROM
-                          MSR_DB.MAPLEMONK.Shopify_uircrt_ra_ORDERS S
-                        LEFT JOIN utm_source_cte source_cte ON S.id = source_cte.id
-                        LEFT JOIN utm_medium_cte medium_cte ON S.id = medium_cte.id
-                        LEFT JOIN utm_campaign_cte campaign_cte ON S.id = campaign_cte.id
-                        LEFT JOIN utm_content_cte content_cte ON S.id = content_cte.id
-                        where (LOWER(S.note_attributes) LIKE any ('%gokwik%','%shopflo%','%utm%') or LOWER(S.tags) LIKE any ('%gokwik%','%shopflo%'))
-            )
-
-    Select CHECKOUT.*
-            ,coalesce(Upper(UTM_MAPPING.CHANNEL), upper(CHECKOUT_UTM_SOURCE),'DIRECT') as CHECKOUT_MAPPED_CHANNEL
-            ,coalesce(Upper(UTM_MAPPING.CHANNEL), upper(CHECKOUT_UTM_SOURCE),'DIRECT') as CHECKOUT_MAPPED_SOURCE
-
-    from CHECKOUT
-    
-    left join (select * 
-                        from (select *
-                                    , row_number() over (partition by lower(concat(ifnull(utm_source,''),ifnull(utm_medium,''))) order by 1) rw
-                                    from MSR_DB.MAPLEMONK.UTM_MAPPING)
-                                    where rw=1 and lower(concat(ifnull(utm_source,''),ifnull(utm_medium,''))) is not null
-                ) UTM_MAPPING
-		on lower(concat(ifnull(CHECKOUT.CHECKOUT_UTM_SOURCE,''),ifnull(CHECKOUT_UTM_MEDIUM,''))) = lower(concat(ifnull(UTM_MAPPING.utm_source,''),ifnull(UTM_MAPPING.utm_medium,'')))
-	 
  ; 
 
 
     
-CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_All_customers AS 
+CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_customers AS 
     
          select *,'Shopify_ggiysi_new' AS Shop_Name from MSR_DB.MAPLEMONK.Shopify_ggiysi_new_CUSTOMERS
-    
-      UNION
-    
-         select *,'Shopify_uircrt_ra' AS Shop_Name from MSR_DB.MAPLEMONK.Shopify_uircrt_ra_CUSTOMERS
      ; 
 
-create or replace table MSR_DB.MAPLEMONK.Shopify_All_orders as
+create or replace table MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_orders as
 
 
 
@@ -307,8 +178,8 @@ create or replace table MSR_DB.MAPLEMONK.Shopify_All_orders as
             ,UPPER(ShopifyQL.LastVisit_NON_UTM_Source) Shopifyql_LAST_VISIT_NON_UTM_SOURCE
             ,UPPER(ShopifyQL.LAST_MOMENT_UTM_MEDIUM) Shopifyql_LAST_MOMENT_UTM_MEDIUM
             ,UPPER(ShopifyQL.FIRSTVISIT_UTM_MEDIUM) Shopifyql_FIRSTVISIT_UTM_MEDIUM
-            ,div0(ShopifyQL.MOMENTS_COUNT,count(1) over (partition by AO.name order by 1)) MOMENTS_COUNT
-            ,div0(ShopifyQL.DAYSTOCONVERT,count(1) over (partition by AO.name order by 1)) DAYSTOCONVERT
+            ,div0(coalesce(try_to_number(ShopifyQL.MOMENTS_COUNT), try_to_number(regexp_substr(ShopifyQL.MOMENTS_COUNT,'\\d+'))),count(1) over (partition by AO.name order by 1)) MOMENTS_COUNT
+            ,div0(try_to_number(ShopifyQL.DAYSTOCONVERT),count(1) over (partition by AO.name order by 1)) DAYSTOCONVERT
             ,UPPER(CHECKOUT.CHECKOUT_UTM_SOURCE) CHECKOUT_UTM_SOURCE
             ,UPPER(CHECKOUT.CHECKOUT_UTM_MEDIUM) CHECKOUT_UTM_MEDIUM
             ,UPPER(CHECKOUT.CHECKOUT_UTM_CONTENT) CHECKOUT_UTM_CONTENT
@@ -323,107 +194,59 @@ create or replace table MSR_DB.MAPLEMONK.Shopify_All_orders as
             from (select *,'Shopify_ggiysi_new' AS Shop_Name 
                 from MSR_DB.MAPLEMONK.Shopify_ggiysi_new_ORDERS) AO
 
-        left join MSR_DB.MAPLEMONK.MSR_DB_Shopify_UTM_Parameters ShopifyQL
+        left join MSR_DB.MAPLEMONK.MSR_DB_ggiysi_new_Shopify_UTM_Parameters ShopifyQL
         on AO.name = ShopifyQL.name
 
-        left join MSR_DB.MAPLEMONK.MSR_DB_CHECKOUT_SOURCE CHECKOUT
-        on AO.ID = CHECKOUT.ID
-
-
-          UNION
-
-
-    select AO.*
-            ,UPPER(ShopifyQL.shopifyql_mapped_channel) shopifyql_mapped_channel
-            ,UPPER(ShopifyQL.shopifyql_mapped_source) shopifyql_mapped_source
-            ,UPPER(ShopifyQL.FIRSTVISIT_UTM_SOURCE) Shopifyql_FIRSTVISIT_UTM_SOURCE
-			,UPPER(ShopifyQL.FirstVisit_UTM_Campaign) Shopifyql_FIRSTVISIT_UTM_CAMPAIGN
-			,upper(ShopifyQL.LastVisit_UTM_Campaign) Shopifyql_LAST_VISIT_UTM_CAMPAIGN
-            ,UPPER(ShopifyQL.LAST_MOMENT_UTM_SOURCE) Shopifyql_LAST_MOMENT_UTM_SOURCE
-            ,UPPER(ShopifyQL.LastVisit_NON_UTM_Source) Shopifyql_LAST_VISIT_NON_UTM_SOURCE
-            ,UPPER(ShopifyQL.LAST_MOMENT_UTM_MEDIUM) Shopifyql_LAST_MOMENT_UTM_MEDIUM
-            ,UPPER(ShopifyQL.FIRSTVISIT_UTM_MEDIUM) Shopifyql_FIRSTVISIT_UTM_MEDIUM
-            ,div0(ShopifyQL.MOMENTS_COUNT,count(1) over (partition by AO.name order by 1)) MOMENTS_COUNT
-            ,div0(ShopifyQL.DAYSTOCONVERT,count(1) over (partition by AO.name order by 1)) DAYSTOCONVERT
-            ,UPPER(CHECKOUT.CHECKOUT_UTM_SOURCE) CHECKOUT_UTM_SOURCE
-            ,UPPER(CHECKOUT.CHECKOUT_UTM_MEDIUM) CHECKOUT_UTM_MEDIUM
-            ,UPPER(CHECKOUT.CHECKOUT_UTM_CONTENT) CHECKOUT_UTM_CONTENT
-            ,UPPER(CHECKOUT.CHECKOUT_MAPPED_CHANNEL) CHECKOUT_MAPPED_CHANNEL
-            ,UPPER(CHECKOUT.CHECKOUT_MAPPED_SOURCE) CHECKOUT_MAPPED_SOURCE
-            ,UPPER(Referrer_Name) Referrer_Name
-			,UPPER(CHECKOUT.CHECKOUT_UTM_CAMPAIGN) CHECKOUT_UTM_CAMPAIGN
-			,UPPER(coalesce(LastVisit_UTM_Campaign,CHECKOUT_UTM_CAMPAIGN)) FINAL_UTM_CAMPAIGN
-            ,Upper(coalesce(shopifyql_mapped_source,CHECKOUT_MAPPED_SOURCE,ShopifyQL.ShopifyQL_Unmapped_Last_Source,'Direct')) FINAL_UTM_SOURCE
-            ,Upper(coalesce(shopifyql_mapped_channel,CHECKOUT_MAPPED_CHANNEL,ShopifyQL.ShopifyQL_Unmapped_Last_Source,'Direct')) FINAL_UTM_CHANNEL
-            ,coalesce(replace(AO.SHIPPING_ADDRESS:zip,'"',''),replace(AO.billing_address:zip,'"','') ) as pincode
-            from (select *,'Shopify_uircrt_ra' AS Shop_Name 
-                from MSR_DB.MAPLEMONK.Shopify_uircrt_ra_ORDERS) AO
-
-        left join MSR_DB.MAPLEMONK.MSR_DB_Shopify_UTM_Parameters ShopifyQL
-        on AO.name = ShopifyQL.name
-
-        left join MSR_DB.MAPLEMONK.MSR_DB_CHECKOUT_SOURCE CHECKOUT
+        left join MSR_DB.MAPLEMONK.MSR_DB_ggiysi_new_CHECKOUT_SOURCE CHECKOUT
         on AO.ID = CHECKOUT.ID
 
  ; 
 
 
-ALTER TABLE MSR_DB.MAPLEMONK.Shopify_All_orders 
+ALTER TABLE MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_orders 
 RENAME COLUMN _AIRBYTE_Shopify_ggiysi_new_ORDERS_HASHID to _AIRBYTE_ORDERS_HASHID;  
 
 
 
-CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_All_products AS  
+CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_products AS  
 
     
      select *,'Shopify_ggiysi_new' AS Shop_Name from MSR_DB.MAPLEMONK.Shopify_ggiysi_new_PRODUCTS
-    
-       UNION
-    
-     select *,'Shopify_uircrt_ra' AS Shop_Name from MSR_DB.MAPLEMONK.Shopify_uircrt_ra_PRODUCTS
      ; 
    
 
 
 
-ALTER TABLE MSR_DB.MAPLEMONK.Shopify_All_products 
+ALTER TABLE MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_products 
 RENAME COLUMN _AIRBYTE_Shopify_ggiysi_new_PRODUCTS_HASHID to _AIRBYTE_PRODUCTS_HASHID;  
 
 
-CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_All_products_variants AS  
+CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_products_variants AS  
 
 
     
      select *,'Shopify_ggiysi_new' AS Shop_Name from MSR_DB.MAPLEMONK.Shopify_ggiysi_new_PRODUCTS_VARIANTS
-    
-       UNION
-    
-     select *,'Shopify_uircrt_ra' AS Shop_Name from MSR_DB.MAPLEMONK.Shopify_uircrt_ra_PRODUCTS_VARIANTS
      ; 
 
    
 
 
-ALTER TABLE MSR_DB.MAPLEMONK.SHOPIFY_ALL_PRODUCTS_VARIANTS 
+ALTER TABLE MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_products_variants 
 RENAME COLUMN _AIRBYTE_Shopify_ggiysi_new_PRODUCTS_HASHID to _AIRBYTE_PRODUCTS_HASHID;  
 
 
 
-CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_All_customers_addresses AS  
+CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_customers_addresses AS  
 
 
     
      select *,'Shopify_ggiysi_new' AS Shop_Name from MSR_DB.MAPLEMONK.Shopify_ggiysi_new_CUSTOMERS_ADDRESSES
-    
-       UNION
-    
-     select *,'Shopify_uircrt_ra' AS Shop_Name from MSR_DB.MAPLEMONK.Shopify_uircrt_ra_CUSTOMERS_ADDRESSES
      ; 
   
 
 
 
-CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_All_orders_items_discount AS
+CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_orders_items_discount AS
 SELECT order_id,
       LINE_ITEM_ID,
       SUM(B.VALUE:amount::FLOAT) AS DISCOUNT
@@ -431,13 +254,13 @@ FROM(
     SELECT id AS order_id,
             A.VALUE:id AS LINE_ITEM_ID,
             A.VALUE:discount_allocations AS discount_allocations     
-    FROM MSR_DB.MAPLEMONK.Shopify_All_orders,
+    FROM MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_orders,
          LATERAL FLATTEN (INPUT => LINE_ITEMS)A)x,LATERAL FLATTEN (INPUT => x.discount_allocations)B
 GROUP BY ORDER_ID,
        LINE_ITEM_ID;
                   
         
-CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_All_orders_items_tax AS
+CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_orders_items_tax AS
 SELECT order_id,
       LINE_ITEM_ID,
       SUM(B.VALUE:price::FLOAT) AS TAX,
@@ -446,13 +269,13 @@ FROM(
     SELECT id AS order_id,
             A.VALUE:id AS LINE_ITEM_ID,
             A.VALUE:tax_lines AS  tax_lines     
-    FROM MSR_DB.MAPLEMONK.Shopify_All_orders,
+    FROM MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_orders,
          LATERAL FLATTEN (INPUT => LINE_ITEMS)A)x,LATERAL FLATTEN (INPUT => x.tax_lines)B
 GROUP BY order_id,
        LINE_ITEM_ID;
 
 
-CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_All_Refunds AS  
+CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_Refunds AS  
 
 	WITH 
 		refund_line_items AS (
@@ -463,8 +286,8 @@ CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_All_Refunds AS
 				sum(ifnull(line_items.value:quantity::INT,0)) AS refund_quantity,
 				sum(ifnull(line_items.value:subtotal::FLOAT,0)) AS refund_subtotal
 			FROM 
-				MSR_DB.MAPLEMONK.Shopify_All_orders,
-				LATERAL FLATTEN(input => Shopify_All_orders.refunds) refunds,
+				MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_orders,
+				LATERAL FLATTEN(input => Shopify_ggiysi_new_All_orders.refunds) refunds,
 				LATERAL FLATTEN(input => refunds.value:refund_line_items) line_items
 			group by refunds.value:order_id::STRING, line_items.value:line_item_id::string, try_to_timestamp(replace(refunds.value:"created_at",'"','')) 
 		),
@@ -475,8 +298,8 @@ CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_All_Refunds AS
 				try_to_timestamp(replace(refunds.value:"created_at",'"','')) adjustment_date,
 				sum(ifnull(order_adj.value:amount::FLOAT,0)) AS adjustment
 			FROM 
-				MSR_DB.MAPLEMONK.Shopify_All_orders,
-				LATERAL FLATTEN(input => Shopify_All_orders.refunds) refunds,
+				MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_orders,
+				LATERAL FLATTEN(input => Shopify_ggiysi_new_All_orders.refunds) refunds,
 				LATERAL FLATTEN(input => refunds.value:order_adjustments) order_adj
 			group by order_adj.value:order_id::STRING, try_to_timestamp(replace(refunds.value:"created_at",'"',''))
 		),
@@ -558,7 +381,7 @@ CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_All_Refunds AS
 			asum.order_id,
 			asum.line_item_id;
 
-CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_All_orders_fulfillment AS
+CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_orders_fulfillment AS
 Select * 
       from (
       SELECT A.value:order_id AS order_id,
@@ -571,23 +394,23 @@ Select *
 				replace(A.VALUE:created_at,'"','') as Shipping_created_at,
         row_number() over (partition by A.value:order_id,B.value:id order by replace(A.VALUE:updated_at,'"','') desc) rw
                 
-      FROM MSR_DB.MAPLEMONK.Shopify_All_orders,
+      FROM MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_orders,
            LATERAL FLATTEN (INPUT => fulfillments)A,LATERAL FLATTEN (INPUT => A.value:line_items)B
       ) where rw = 1;
 
-create or replace table  MSR_DB.MAPLEMONK.Shopify_All_orders_shipping_lines_discount as
+create or replace table  MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_orders_shipping_lines_discount as
 
     SELECT
         id as Order_ID,
       SUM(ifnull(CAST(da.value:amount AS FLOAT),0)) AS total_shipping_discount
     FROM
-      MSR_DB.MAPLEMONK.Shopify_All_orders,
+      MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_orders,
       LATERAL FLATTEN(input => shipping_lines) AS sl,
       LATERAL FLATTEN(input => sl.value:discount_allocations) AS da
      group by 1;
 
 
-CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_All_orders_items AS
+CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_orders_items AS
 
 WITH 
   CTE AS
@@ -599,6 +422,8 @@ WITH
                 PHONE,
                 EMAIL,
                 tags,
+                NOTE_ATTRIBUTES,
+                upper(discount_codes[0]:code::string) as discount_code,
                 A.VALUE:id AS LINE_ITEM_ID,
                 A.VALUE:sku::STRING AS SKU,
                 A.VALUE:product_id::STRING AS PRODUCT_ID,
@@ -615,6 +440,10 @@ WITH
                                      ORDER BY ORDER_ID)) AS SHIPPING_PRICE,
                 A.value:price/(1+A.value:tax_lines:rate) PRICE_BEFORE_TAX,
                 A.VALUE:quantity::FLOAT as QUANTITY,
+                A.VALUE:properties AS LINE_ITEM_PROPERTIES,
+                UPPER(FINANCIAL_STATUS) AS FINANCIAL_STATUS,
+                COALESCE(UPPER(FULFILLMENT_STATUS), 'UNFULFILLED') AS FULFILLMENT_STATUS,
+                UPPER(CANCEL_REASON) AS CANCEL_REASON,
                 'SHOPIFY' AS Source,
                 MOMENTS_COUNT,
                 DAYSTOCONVERT,
@@ -640,8 +469,9 @@ WITH
                 payment_gateway_names as GATEWAY,
 				SHIPPING_ADDRESS,
         pincode,
-				case when lower(payment_gateway_names) like any ('%cod%','%cash%') then 'COD' else 'PREPAID' end payment_mode
-        FROM MSR_DB.MAPLEMONK.Shopify_All_orders,
+				case when lower(payment_gateway_names) like any ('%cod%','%cash%') then 'COD' else 'PREPAID' end payment_mode,
+				discount_applications
+        FROM MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_orders,
              LATERAL FLATTEN (INPUT => LINE_ITEMS)A)
 
     SELECT CTE.*,
@@ -652,7 +482,7 @@ WITH
          CASE when IFNULL(T.TAX,0)=0 then IFNULL(D.DISCOUNT,0) else IFNULL(D.DISCOUNT,0)/(1+IFNULL(T.TAX_RATE,0)) end AS DISCOUNT_BEFORE_TAX,
         CASE when IFNULL(T.TAX,0)=0 then CTE.LINE_ITEM_SALES - IFNULL(D.DISCOUNT,0) else CTE.LINE_ITEM_SALES/(1+IFNULL(T.TAX_RATE,0)) - IFNULL(D.DISCOUNT,0)/(1+IFNULL(T.TAX_RATE,0)) end AS NET_SALES_BEFORE_TAX,
        IFNULL(T.TAX,0) AS TAX,
-	   case when IFNULL(T.TAX,0)=0 then (CTE.LINE_ITEM_SALES) - IFNULL(D.DISCOUNT,0) -  div0(ifnull(SD.TOTAL_SHIPPING_DISCOUNT,0),count(1) over (partition by CTE.order_id)) + IFNULL(T.TAX,0) + CTE.SHIPPING_PRICE else (CTE.LINE_ITEM_SALES/(1+IFNULL(T.TAX_RATE,0))) - (IFNULL(D.DISCOUNT,0)/(1+IFNULL(T.TAX_RATE,0))) -  div0(ifnull(SD.TOTAL_SHIPPING_DISCOUNT,0),count(1) over (partition by CTE.order_id)) + IFNULL(T.TAX,0) + CTE.SHIPPING_PRICE end AS TOTAL_SALES,
+	   (CTE.LINE_ITEM_SALES) - IFNULL(D.DISCOUNT,0) + CTE.SHIPPING_PRICE AS TOTAL_SALES,
          CASE 
               WHEN R.QUANTITY IS NOT NULL THEN 1
               ELSE 0 
@@ -669,30 +499,30 @@ WITH
 			 div0(ifnull(SD.TOTAL_SHIPPING_DISCOUNT,0),count(1) over (partition by CTE.order_id)) TOTAL_SHIPPING_DISCOUNT
     FROM CTE
     
-      LEFT JOIN MSR_DB.MAPLEMONK.Shopify_All_orders_items_tax T
+      LEFT JOIN MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_orders_items_tax T
     ON CTE.ORDER_ID = T.ORDER_ID AND
       CTE.LINE_ITEM_ID = T.LINE_ITEM_ID
     
-      LEFT JOIN MSR_DB.MAPLEMONK.Shopify_All_orders_items_discount D
+      LEFT JOIN MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_orders_items_discount D
     ON CTE.ORDER_ID = D.ORDER_ID AND
       CTE.LINE_ITEM_ID = D.LINE_ITEM_ID
     
-      LEFT JOIN MSR_DB.MAPLEMONK.Shopify_All_Refunds R
+      LEFT JOIN MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_Refunds R
     ON CTE.ORDER_ID = R.ORDER_ID AND
       CTE.LINE_ITEM_ID = R.LINE_ITEM_ID
         
-      LEFT JOIN MSR_DB.MAPLEMONK.Shopify_All_orders_fulfillment F
+      LEFT JOIN MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_orders_fulfillment F
       ON CTE.ORDER_ID = F.ORDER_ID AND
       CTE.LINE_ITEM_ID = F.LINE_ITEM_ID
 	  
-	  LEFT JOIN MSR_DB.MAPLEMONK.Shopify_All_orders_shipping_lines_discount SD
+	  LEFT JOIN MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_orders_shipping_lines_discount SD
 		ON CTE.ORDER_ID = SD.ORDER_ID;
 
 
-CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS_INTERMEDIATE AS
+CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS_INTERMEDIATE AS
 
 SELECT O.SHOP_NAME,
-      'SHOPIFY' as marketplace,
+      'SHOPIFY ggiysi_new' as marketplace,
       O.ORDER_ID,
       O.ORDER_NAME,
       O.CUSTOMER:id::int AS customer_id,
@@ -700,7 +530,14 @@ SELECT O.SHOP_NAME,
       O.EMAIL,
       O.PHONE,
       O.Tags,
+      O.NOTE_ATTRIBUTES,
+      O.discount_code,
+      O.discount_applications,
       O.LINE_ITEM_ID,
+      O.line_item_properties,
+      O.FINANCIAL_STATUS,
+      O.FULFILLMENT_STATUS,
+      O.CANCEL_REASON,
       O.SKU,
       O.PRODUCT_ID, 
       O.CURRENCY,
@@ -764,45 +601,46 @@ SELECT O.SHOP_NAME,
       O.GATEWAY,
 	    O.payment_mode,
       O.pincode
-FROM      MSR_DB.MAPLEMONK.Shopify_All_orders_items O  
-LEFT JOIN MSR_DB.MAPLEMONK.Shopify_All_products P  
+FROM      MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_orders_items O  
+LEFT JOIN MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_products P  
 ON        O.PRODUCT_ID = P.id  
 LEFT JOIN(SELECT customer_id, 
                 city, 
                 province,  
                 row_number() OVER ( partition BY customer_id ORDER BY id DESC) rowid  
-        FROM MSR_DB.MAPLEMONK.Shopify_All_customers_addresses) AS CD  
+        FROM MSR_DB.MAPLEMONK.Shopify_ggiysi_new_All_customers_addresses) AS CD  
 ON        O.CUSTOMER:id::int = CD.customer_id AND
         CD.rowid = 1;
+
+
             
-            
-CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS_TEMP_Category as
+CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS_TEMP_Category as
 select fi.*
   ,fi.SKU AS SKU_CODE
-  ,Upper(coalesce(p.name,fi.product_name)) as PRODUCT_NAME_Final
-  ,coalesce(Upper(p.CATEGORY),upper(fi.category)) AS Product_Category
-  ,Upper(p.sub_category) as Product_Sub_Category
-from MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS_INTERMEDIATE fi
-left join (select * 
-                        from (select skucode, name, category, sub_category, row_number() over (partition by skucode order by 1) rw 
-                                    from MSR_DB.MAPLEMONK.MSR_DB_sku_master)
-                        where rw = 1
-                )    p 
-  on fi.sku = p.skucode;
+  ,Upper(fi.product_name) as PRODUCT_NAME_Final
+  ,upper(fi.category) AS Product_Category
+  ,NULL AS mrp
+  ,NULL AS cogs
+  ,NULL AS ean_code
+  ,NULL AS hsn_code
+  ,null as Product_Sub_Category 
+from MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS_INTERMEDIATE fi
+
+  ;
 
 
-CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS_INTERMEDIATE AS 
-SELECT * FROM MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS_TEMP_Category;
+CREATE OR REPLACE TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS_INTERMEDIATE AS 
+SELECT * FROM MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS_TEMP_Category;
 
 
-create or replace table MSR_DB.MAPLEMONK.MSR_DB_Shopify_Final_customerID as
+create or replace table MSR_DB.MAPLEMONK.MSR_DB_Shopify_ggiysi_new_Final_customerID as
     
     with new_phone_numbers as
     (
         select phone, contact_num ,19700000000 + row_number() over( order by contact_num asc ) as maple_monk_id
         from (
                 select distinct right(regexp_replace(replace(phone,' ',''), '[^a-zA-Z0-9]+'),10) as contact_num, phone
-                    from MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS_INTERMEDIATE
+                    from MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS_INTERMEDIATE
             ) a
     ),
     
@@ -815,7 +653,7 @@ create or replace table MSR_DB.MAPLEMONK.MSR_DB_Shopify_Final_customerID as
                 from (
                         select distinct coalesce(p.contact_num,right(regexp_replace(e.contact_num, '[^a-zA-Z0-9]+'),10)) as contact_num, e.email,maple_monk_id
                         from (
-                                  select replace(phone,' ','') as contact_num,email from MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS_INTERMEDIATE
+                                  select replace(phone,' ','') as contact_num,email from MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS_INTERMEDIATE
                               ) e
                         left join new_phone_numbers p 
                         on p.contact_num = right(regexp_replace(e.contact_num, '[^a-zA-Z0-9]+'),10)
@@ -828,7 +666,7 @@ create or replace table MSR_DB.MAPLEMONK.MSR_DB_Shopify_Final_customerID as
     from int
     where coalesce(contact_num,email) is not NULL;
     
-create or replace table MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS as
+create or replace table MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS as
 
    select coalesce(m.maple_monk_id_phone, d.maple_monk_id) as Shopify_customer_id_final
        , min(ORDER_TIMESTAMP::date) over(partition by Shopify_customer_id_final) as shopify_acquisition_date
@@ -839,27 +677,27 @@ create or replace table MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS as
         select
             c.maple_monk_id as maple_monk_id_phone,
             o.*   
-            from MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS_INTERMEDIATE o
+            from MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS_INTERMEDIATE o
     
-            left join (select * from (select  contact_num phone,maple_monk_id, row_number() over (partition by contact_num order by maple_monk_id asc) magic from  MSR_DB.MAPLEMONK.MSR_DB_Shopify_Final_customerID) where magic =1 )c
+            left join (select * from (select  contact_num phone,maple_monk_id, row_number() over (partition by contact_num order by maple_monk_id asc) magic from  MSR_DB.MAPLEMONK.MSR_DB_Shopify_ggiysi_new_Final_customerID) where magic =1 )c
               on c.phone = right(regexp_replace(o.phone, '[^a-zA-Z0-9]+'),10)
       )m
           
-    left join (select distinct maple_monk_id, email from  MSR_DB.MAPLEMONK.MSR_DB_Shopify_Final_customerID where contact_num is null )d
+    left join (select distinct maple_monk_id, email from  MSR_DB.MAPLEMONK.MSR_DB_Shopify_ggiysi_new_Final_customerID where contact_num is null )d
           on d.email = m.email    
 ;
 
-ALTER TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS ADD COLUMN shopify_new_customer_flag varchar(50);
+ALTER TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS ADD COLUMN shopify_new_customer_flag varchar(50);
 
-ALTER TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS ADD COLUMN shopify_new_customer_flag_month varchar(50);
+ALTER TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS ADD COLUMN shopify_new_customer_flag_month varchar(50);
 
-ALTER TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS ADD COLUMN shopify_acquisition_product varchar(16777216);
+ALTER TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS ADD COLUMN shopify_acquisition_product varchar(16777216);
 
-ALTER TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS ADD COLUMN shopify_acquisition_channel varchar(16777216);
+ALTER TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS ADD COLUMN shopify_acquisition_channel varchar(16777216);
 
-ALTER TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS ADD COLUMN shopify_acquisition_source varchar(16777216);
+ALTER TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS ADD COLUMN shopify_acquisition_source varchar(16777216);
 
-UPDATE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS AS A  
+UPDATE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS AS A  
 SET    A.shopify_new_customer_flag = B.flag  
 FROM   (
             SELECT DISTINCT order_id,
@@ -870,14 +708,14 @@ FROM   (
                                             WHEN ORDER_TIMESTAMP::date < shopify_first_complete_order_date or shopify_first_complete_order_date is null THEN 'Yet to make completed order'
                                             WHEN ORDER_TIMESTAMP::date > shopify_first_complete_order_date then 'Repeat'
                                       END AS Flag   
-                FROM MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS
+                FROM MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS
         )AS B  
 WHERE  A.order_id = B.order_id  
 AND    A.Shopify_customer_id_final = B.Shopify_customer_id_final
 AND     A.ORDER_TIMESTAMP::date=B.ORDER_TIMESTAMP::Date;
 
 
-UPDATE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS
+UPDATE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS
 SET    shopify_new_customer_flag =
       CASE  
              WHEN shopify_new_customer_flag IS NULL and (case when lower(order_status) is null then 1=1 else lower(order_status) not in ('cancelled') end) THEN 'New'
@@ -885,7 +723,7 @@ SET    shopify_new_customer_flag =
              ELSE shopify_new_customer_flag 
        END;
 
-UPDATE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS AS A  
+UPDATE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS AS A  
 SET    A.shopify_new_customer_flag_month = B.flag  
 FROM   (
                       SELECT DISTINCT order_id,
@@ -896,19 +734,19 @@ FROM   (
                                                       WHEN Last_day(ORDER_TIMESTAMP, 'month') < Last_day(shopify_first_complete_order_date, 'month') or shopify_acquisition_date is null THEN 'Yet to make completed order'
                                                     WHEN Last_day(order_date, 'month') > Last_day(shopify_first_complete_order_date, 'month') THEN 'Repeat'
                                       END AS Flag 
-                      FROM            MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS
+                      FROM            MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS
           )AS B  
         WHERE  A.order_id = B.order_id  
         AND    A.shopify_customer_id_final = B.shopify_customer_id_final;
 
-UPDATE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS
+UPDATE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS
 SET    shopify_new_customer_flag_month =
       CASE  
              WHEN shopify_new_customer_flag_month IS NULL and (case when lower(order_status) is null then 1=1 else lower(order_status) not in ('cancelled') end) THEN 'New'
              ELSE shopify_new_customer_flag_month 
        END;       
        
-CREATE OR replace temporary TABLE MSR_DB.MAPLEMONK.temp_source_1 AS
+CREATE OR replace temporary TABLE MSR_DB.MAPLEMONK.ggiysi_new_temp_source_1 AS
 SELECT DISTINCT shopify_customer_id_final,
                channel , source
 FROM            (
@@ -917,23 +755,23 @@ FROM            (
                                    FINAL_UTM_SOURCE as SOURCE,
                                     FINAL_UTM_CHANNEL as CHANNEL,
                                     Min(case when lower(order_status) not in ('cancelled') then order_timestamp::date end) OVER (partition BY shopify_customer_id_final) firstOrderdate  
-                    FROM  MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS
+                    FROM  MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS
                 ) res  
 WHERE           order_date=firstorderdate;
 
 
-UPDATE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS  AS a  
+UPDATE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS  AS a  
 SET    a.shopify_acquisition_channel=b.channel
-FROM   MSR_DB.MAPLEMONK.temp_source_1 b  
+FROM   MSR_DB.MAPLEMONK.ggiysi_new_temp_source_1 b  
 WHERE  a.shopify_customer_id_final = b.shopify_customer_id_final;
 
-UPDATE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS  AS a  
+UPDATE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS  AS a  
 SET    a.shopify_acquisition_source=b.SOURCE 
-FROM   MSR_DB.MAPLEMONK.temp_source_1 b  
+FROM   MSR_DB.MAPLEMONK.ggiysi_new_temp_source_1 b  
 WHERE  a.shopify_customer_id_final = b.shopify_customer_id_final;
 
 
-CREATE OR replace temporary TABLE MSR_DB.MAPLEMONK.temp_product_1 AS
+CREATE OR replace temporary TABLE MSR_DB.MAPLEMONK.ggiysi_new_temp_product_1 AS
 SELECT DISTINCT shopify_customer_id_final,
                 product_name_final,
                 Row_number() OVER (partition BY shopify_customer_id_final ORDER BY total_sales DESC) rowid  
@@ -943,28 +781,132 @@ FROM            (
                                                 product_name_final,
                                                 TOTAL_SALES ,
                                                 Min(case when lower(order_status) not in ('cancelled') then order_timestamp::date end) OVER (partition BY shopify_customer_id_final) firstOrderdate  
-                                FROM            MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS )res  
+                                FROM            MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS )res  
 WHERE           order_date=firstorderdate;
 
-UPDATE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS AS A  
+UPDATE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS AS A  
 SET A.shopify_acquisition_product=B.product_name_final  
 FROM   (
               SELECT *
-              FROM   MSR_DB.MAPLEMONK.temp_product_1 
+              FROM   MSR_DB.MAPLEMONK.ggiysi_new_temp_product_1 
               WHERE  rowid=1)B  
 WHERE  A.shopify_customer_id_final = B.shopify_customer_id_final;
 
 
 
-ALTER TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS ADD COLUMN SHIPPING_TAX FLOAT;  
+ALTER TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS ADD COLUMN SHIPPING_TAX FLOAT;  
 
-ALTER TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS ADD COLUMN SHIP_PROMOTION_DISCOUNT FLOAT;  
+ALTER TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS ADD COLUMN SHIP_PROMOTION_DISCOUNT FLOAT;  
 
-ALTER TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS ADD COLUMN GIFT_WRAP_PRICE FLOAT;  
+ALTER TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS ADD COLUMN GIFT_WRAP_PRICE FLOAT;  
 
-ALTER TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS ADD COLUMN GIFT_WRAP_TAX FLOAT; 
+ALTER TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS ADD COLUMN GIFT_WRAP_TAX FLOAT; 
 
-ALTER TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_FACT_ITEMS MODIFY COLUMN ORDER_STATUS VARCHAR(100);
+ALTER TABLE MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS MODIFY COLUMN ORDER_STATUS VARCHAR(100);
+
+
+
+
+
+
+create or replace table MSR_DB.maplemonk.msr_shopify_ggiysi_new_sales_and_refunds_summary as
+select 
+        CUSTOMER_ID,
+        upper(b.SHOP_NAME) SHOP_NAME,
+        upper(b.shop_name) as marketplace,
+        Upper(b.FINAL_UTM_CHANNEL) AS CHANNEL,
+	    Upper(b.FINAL_UTM_SOURCE) AS SOURCE,
+        b.ORDER_ID,
+        b.order_name as REFERENCE_CODE,
+        PHONE,
+        NAME,
+        b.EMAIL,
+        b.SKU,
+        b.PRODUCT_ID,
+        upper(b.PRODUCT_NAME) product_name,
+        CURRENCY,
+        upper(b.CITY) as city,
+        upper(b.STATE) as state,
+        b.ORDER_STATUS,
+        date(order_timestamp) as ORDER_DATE,
+        ORDER_TIMESTAMP,
+        b.QUANTITY,
+        GROSS_SALES_BEFORE_TAX,
+        DISCOUNT,
+        TAX,
+        SHIPPING_PRICE,
+        TOTAL_SALES as SELLING_PRICE,
+        NULL as OMS_order_status,
+	    UPPER(b.shipping_status) AS SHIPPING_STATUS,
+        financial_status,
+ 
+        b.AWB as awb,
+        b.COURIER as courier,
+        NULL AS CANCELLED_QUANTITY,
+        PRODUCT_NAME_FINAL,
+        PRODUCT_CATEGORY,
+        PRODUCT_SUB_CATEGORY,
+        NULL AS WAREHOUSE_name,
+        PINCODE,
+        DISCOUNT_CODE,
+        TAGS,
+        NOTE_ATTRIBUTES,
+        refund_details[0]:Refund_Date::TIMESTAMP_NTZ   AS refund_date,
+        refund_details[0]:Refund_Amount::float AS refund_value,
+        null as shopify_refund_value,
+        null as return_tax
+from MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS b
+
+union all
+
+select 
+        null CUSTOMER_ID,
+        upper(b.SHOP_NAME) SHOP_NAME,
+        upper(b.shop_name) as marketplace,
+        Upper(b.FINAL_UTM_CHANNEL) AS CHANNEL,
+	    Upper(b.FINAL_UTM_SOURCE) AS SOURCE,
+        null as ORDER_ID,
+        null as REFERENCE_CODE,
+        PHONE,
+        NAME,
+        b.EMAIL,
+        b.SKU,
+        b.PRODUCT_ID,
+        upper(b.PRODUCT_NAME) product_name,
+        CURRENCY,
+        upper(b.CITY) as city,
+        upper(b.STATE) as state,
+        null as ORDER_STATUS,
+        cast((refund_details[0]:Refund_Date::TIMESTAMP_NTZ) as date) as ORDER_DATE,
+        refund_details[0]:Refund_Date::TIMESTAMP_NTZ as ORDER_TIMESTAMP,
+        refund_details[0]:Refund_Quantity::NUMBER(10,2) as QUANTITY,
+        null as GROSS_SALES_BEFORE_TAX,
+        null as DISCOUNT,
+        null as TAX,
+        null as SHIPPING_PRICE,
+        null as SELLING_PRICE,
+        NULL as OMS_order_status,
+	    UPPER(b.shipping_status) AS SHIPPING_STATUS,
+        financial_status,
+
+        b.AWB as awb,
+        b.COURIER as courier,
+        null as CANCELLED_QUANTITY,
+        PRODUCT_NAME_FINAL,
+        PRODUCT_CATEGORY,
+        PRODUCT_SUB_CATEGORY,
+        NULL AS WAREHOUSE_name,
+        PINCODE,
+        DISCOUNT_CODE,
+        TAGS,
+        NOTE_ATTRIBUTES,
+        refund_details[0]:Refund_Date::TIMESTAMP_NTZ   AS refund_date,
+        refund_details[0]:Refund_Amount::float AS refund_value,
+        refund_details[0]:Refund_Amount::float as shopify_refund_value,
+        tax as return_tax
+from MSR_DB.MAPLEMONK.MSR_DB_SHOPIFY_ggiysi_new_FACT_ITEMS b
+
+;
 {% endraw %}{% endset %}
 {{ config(
     materialized='table',
