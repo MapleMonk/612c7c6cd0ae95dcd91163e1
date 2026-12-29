@@ -71,7 +71,7 @@ where date >= current_date
 
 
 create or replace table prd_db.beardo.beardo_shopify_hourly_funnel_data as
-select to_date(day, 'YYYY-MM-DD') as report_day,
+(select to_date(day, 'YYYY-MM-DD') as report_day,
        "Hour (IST)" as hour_ist,
        TO_TIMESTAMP_NTZ(DAY || ' ' || SPLIT_PART("Hour (IST)", '-', 1),'YYYY-MM-DD HH24:MI') AS hour_start_ist,
        DATEADD('hour',1,TO_TIMESTAMP_NTZ(DAY || ' ' || SPLIT_PART("Hour (IST)", '-', 1),'YYYY-MM-DD HH24:MI')) AS hour_end_ist,
@@ -79,14 +79,13 @@ select to_date(day, 'YYYY-MM-DD') as report_day,
        cast(SESSIONS as int) AS sessions,
        cast(replace("Net sales", ' INR', '') as float) as net_sales,
        coalesce(cast(REPLACE(AOV, ' INR', '') as float),round(div0(cast(REPLACE("Net sales", ' INR', '') as float), ORDERS), 2)) AS aov,
-       div0(cast(REPLACE("Added to cart rate", '%', '') as float),100) AS atc_pct
-from datalake_db.beardo.hourly_funnel_data_read_html_table_from_mail
-where report_day > '2026-12-21'
-qualify row_number() over (partition by day, "Hour (IST)" order by _airbyte_emitted_at desc, _airbyte_normalized_at desc) = 1
+       div0(cast(REPLACE("Added to cart rate", '%', '') as float),100) AS atc_pct 
+from datalake_db.beardo.hourly_funnel_data_read_html_table_from_mail 
+qualify row_number() over (partition by day, "Hour (IST)" order by _airbyte_emitted_at desc, _airbyte_normalized_at desc) = 1)
 
 union all
 
-select to_date(day, 'YYYY-MM-DD') as report_day,
+(select to_date(day, 'YYYY-MM-DD') as report_day,
        "Hour (IST)" as hour_ist,
        TO_TIMESTAMP_NTZ(DAY || ' ' || SPLIT_PART("Hour (IST)", '-', 1),'YYYY-MM-DD HH24:MI') AS hour_start_ist,
        DATEADD('hour',1,TO_TIMESTAMP_NTZ(DAY || ' ' || SPLIT_PART("Hour (IST)", '-', 1),'YYYY-MM-DD HH24:MI')) AS hour_end_ist,
@@ -95,9 +94,9 @@ select to_date(day, 'YYYY-MM-DD') as report_day,
        cast(replace("Net sales", ' INR', '') as float) as net_sales,
        coalesce(cast(REPLACE(AOV, ' INR', '') as float),round(div0(cast(REPLACE("Net sales", ' INR', '') as float), ORDERS), 2)) AS aov,
        div0(cast(REPLACE("Added to cart rate", '%', '') as float),100) AS atc_pct
-from datalake_db.beardo.FUNNEL_TEST_READ_HTML_TABLE_FROM_MAIL'
-where report_day < '2026-12-22'
-qualify row_number() over (partition by day, "Hour (IST)" order by _airbyte_emitted_at desc, _airbyte_normalized_at desc) = 1
+from datalake_db.beardo.FUNNEL_TEST_READ_HTML_TABLE_FROM_MAIL
+where to_date(day, 'YYYY-MM-DD') < '2026-12-22'
+qualify row_number() over (partition by day, "Hour (IST)" order by _airbyte_emitted_at desc, _airbyte_normalized_at desc) = 1)
 ;
 
 
