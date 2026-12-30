@@ -519,16 +519,34 @@ shopify_sales as (
     GROUP BY 1,2,3,4,5
 ),
 
+gokwik_orders_data as (
+select 
+        "Utm Term" AS ad_id,
+        "Landing Page" AS landing_page_url,
+        "Product Name" as product_name,
+        TO_DATE(left("Created At",10),'DD/MM/YYYY') AS order_date,
+        SUM(weighted_order_count) AS total_orders, 
+        SUM(IFNULL("Grand Total",0)) AS total_sales
+FROM (
+        SELECT *, 1 / COUNT(*) OVER (PARTITION BY "Shopify Order Name") AS weighted_order_count
+        FROM 
+        (select * from datalake_db.beardo.gokwik_orders_report_csv_from_mail
+          QUALIFY ROW_NUMBER() OVER (PARTITION BY "Order Number" ORDER BY _AIRBYTE_NORMALIZED_AT DESC,_AIRBYTE_EMITTED_AT DESC) = 1
+        )
+    )
+    GROUP BY 1,2,3,4
+),
+
 joined_data AS (
-    SELECT 
-        COALESCE(m.ad_id, s.ad_id, v.ad_id) AS ad_id,
-        COALESCE(m.date, s.order_date, v.date) AS date,
+   SELECT 
+        COALESCE(m.ad_id, s.ad_id, g.ad_id, v.ad_id) AS ad_id,
+        COALESCE(m.date, s.order_date, g.order_date, v.date) AS date,
         m.ad_name,
         m.adset_name,
         m.campaign_name,
-        s.landing_page_url,
+        COALESCE(s.landing_page_url, g.landing_page_url) AS landing_page_url,
         s.sku,
-        s.product_name,
+        COALESCE(s.product_name, g.product_name) AS product_name,
         NVL(m.amount_spend, 0) AS raw_spend,
         NVL(m.impressions, 0) AS raw_impressions,
         NVL(m.clicks, 0) AS raw_clicks,
@@ -539,15 +557,36 @@ joined_data AS (
         NVL(t.total_thruplays, 0) AS total_thruplays,
         NVL(s.total_orders, 0) AS total_orders,
         NVL(s.total_sales, 0) AS total_sales,
-        NULLIF(COUNT(*) OVER (PARTITION BY COALESCE(m.ad_id, s.ad_id, v.ad_id), COALESCE(m.date, s.order_date)), 0) AS ad_divisor,
-        NULLIF(COUNT(*) OVER (PARTITION BY s.landing_page_url, COALESCE(m.date, s.order_date)), 0) AS lp_divisor
+        NVL(g.total_sales, 0) AS raw_gokwik_revenue,
+        NULLIF(COUNT(*) OVER (
+            PARTITION BY COALESCE(m.ad_id, s.ad_id, g.ad_id, v.ad_id), COALESCE(m.date, s.order_date, g.order_date)
+        ), 0) AS ad_divisor,
+        NULLIF(COUNT(*) OVER (
+            PARTITION BY COALESCE(s.landing_page_url, g.landing_page_url), COALESCE(m.date, s.order_date, g.order_date)
+        ), 0) AS lp_divisor,
+        NULLIF(COUNT(*) OVER (
+            PARTITION BY g.ad_id, g.order_date, LOWER(TRIM(g.landing_page_url)), LOWER(TRIM(g.product_name))
+        ), 0) AS gokwik_divisor
     FROM marketing_data m
     FULL OUTER JOIN shopify_sales s 
-        ON m.ad_id = s.ad_id AND m.date = s.order_date
+        ON m.ad_id = s.ad_id 
+        AND m.date = s.order_date
+    FULL OUTER JOIN gokwik_orders_data g
+        ON COALESCE(m.ad_id, s.ad_id) = g.ad_id
+        AND COALESCE(m.date, s.order_date) = g.order_date
+        AND (
+            s.ad_id IS NULL 
+            OR (
+                LOWER(TRIM(s.landing_page_url)) = LOWER(TRIM(g.landing_page_url))
+                AND LOWER(TRIM(s.product_name)) = LOWER(TRIM(g.product_name))
+            )
+        )
     LEFT JOIN video_metrics v 
-        ON v.ad_id = COALESCE(m.ad_id, s.ad_id) AND v.date = COALESCE(m.date, s.order_date)
+        ON v.ad_id = COALESCE(m.ad_id, s.ad_id, g.ad_id) 
+        AND v.date = COALESCE(m.date, s.order_date, g.order_date)
     LEFT JOIN thruplay_metrics t
-        ON t.ad_id = COALESCE(m.ad_id, s.ad_id) AND t.date = COALESCE(m.date, s.order_date)
+        ON t.ad_id = COALESCE(m.ad_id, s.ad_id, g.ad_id) 
+        AND t.date = COALESCE(m.date, s.order_date, g.order_date)
 )
 
 SELECT 
@@ -569,6 +608,7 @@ SELECT
     (j.total_thruplays / j.ad_divisor) AS total_thruplays,
     j.total_orders,
     j.total_sales,
+    (j.raw_gokwik_revenue / j.gokwik_divisor) AS gokwik_revenue,
     (NVL(l.engaged_sessions, 0) / j.lp_divisor) AS engaged_sessions,
     (NVL(l.sessions, 0) / j.lp_divisor) AS sessions,
     (NVL(l.add_to_carts, 0) / j.lp_divisor) AS add_to_carts
