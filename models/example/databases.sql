@@ -123,39 +123,9 @@ select  upper(ACCOUNT_NAME) ACCOUNT_NAME
         ,Landing_page_views
         ,Initiate_checkouts
         ,Initiate_checkouts_value
+        ,NULL AS campaign_status
+        ,NULL AS adgroup_status
 from DEEBACO_DB.MAPLEMONK.DEEBACO_DB_FACEBOOK_CONSOLIDATED
-        
-union
-
-select upper(ACCOUNT_NAME) ACCOUNT_NAME
-		,ACCOUNT_ID
-		,upper(CAMPAIGN_NAME) CAMPAIGN_NAME
-		,CAMPAIGN_ID
-		,upper(ADSET_NAME) ADSET_NAME
-		,ADSET_ID
-		,AD_ID
-		,upper(AD_NAME) AD_NAME
-		,Date
-		,AD_TYPE
-		,AD_STRENGTH
-		,AD_NETWORK_TYPE
-		,AD_FINAL_URL
-		,Day_of_Week
-		,YEAR1
-		,MONTH1
-		,upper(CHANNEL) CHANNEL
-		,upper(ACCOUNT) ACCOUNT
-		,clicks
-		,spend
-		,impressions
-		,conversions
-		,conversion_value
-		,null as Add_to_carts
-		,null as Add_to_cart_value
-		,null as Landing_page_views
-		,null as Initiate_checkouts
-		,null as Initiate_checkouts_value
-from DEEBACO_DB.MAPLEMONK.DEEBACO_DB_GOOGLEADS_CONSOLIDATED
 
 
 Union
@@ -189,8 +159,10 @@ SELECT
     ,NULL AS LANDING_PAGE_VIEWS
     ,NULL AS INITIATE_CHECKOUTS
     ,NULL AS INITIATE_CHECKOUTS_VALUE
+    ,NULL AS campaign_status
+    ,NULL AS adgroup_status
 FROM deebaco_DB.MAPLEMONK.Deebaco_AMAZON_ADS_HOURLY_DATA_CONSOLIDATED
-GROUP BY 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18
+GROUP BY 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18, 29, 30
 
 UNION ALL 
 
@@ -222,9 +194,11 @@ SELECT
     CAST(NULL AS NUMBER) AS ADD_TO_CART_VALUE,
     CAST(NULL AS NUMBER) AS LANDING_PAGE_VIEWS,
     CAST(NULL AS NUMBER) AS INITIATE_CHECKOUTS,
-    CAST(NULL AS NUMBER) AS INITIATE_CHECKOUTS_VALUE
+    CAST(NULL AS NUMBER) AS INITIATE_CHECKOUTS_VALUE,
+    CAMPAIGN_STATUS,
+    ADGROUP_STATUS
 FROM deebaco_db.maplemonk.deebaco_myntra_consolidated_advertisement_fact_items
-GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18
+GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 29, 30
 
 ;
 
@@ -260,6 +234,8 @@ select a.ACCOUNT_NAME
         ,a.LANDING_PAGE_VIEWS
         ,a.INITIATE_CHECKOUTS
         ,a.INITIATE_CHECKOUTS_VALUE
+        ,a.campaign_status
+        ,a.ADGROUP_STATUS
         ,b.campaign_name shopify_campaign_name
         ,div0(shopify_revenue, count(1) over (partition by coalesce(a.date,b.date)
                                                             ,lower(coalesce(a.campaign_name,b.campaign_name))
