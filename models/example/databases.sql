@@ -41,7 +41,7 @@ gokwik_deduped AS (
         COALESCE(TRY_TO_DOUBLE(TRIM("Grand Total"::VARCHAR)), 0)     AS grand_total,
         COALESCE(TRY_TO_DOUBLE(TRIM("Gyftr Amount"::VARCHAR)), 0)    AS gyftr_amount
     FROM datalake_db.beardo.gokwik_orders_report_csv_from_mail
-    QUALIFY ROW_NUMBER() OVER (PARTITION BY "Order Number" ORDER BY _AIRBYTE_NORMALIZED_AT DESC,_AIRBYTE_EMITTED_AT DESC) = 1
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY "Order Number","Line Item Id" ORDER BY _AIRBYTE_NORMALIZED_AT DESC,_AIRBYTE_EMITTED_AT DESC) = 1
 ),
 
 gokwik_orders_raw AS (
