@@ -5,7 +5,7 @@ create or replace table  XYXX_DB.MAPLEMONK.XYXX_DB_EasyEcom_FACT_ITEMS as
       (
             select *
             from (
-            select *,row_number()over(partition by order_id,invoice_id order by last_update_date desc) as rw from  XYXX_DB.MAPLEMONK.Easyecom_XYXX_CUSTOMER_ORDERS c 
+            select *,row_number()over(partition by order_id,invoice_id order by last_update_date desc) as rw from  XYXX_DB.MAPLEMONK.Easycom_XYXX_CUSTOMER_ORDERS c 
       ) a
       where rw =1
       ),
@@ -14,7 +14,7 @@ create or replace table  XYXX_DB.MAPLEMONK.XYXX_DB_EasyEcom_FACT_ITEMS as
       (
             select *
             from (
-            select *,row_number()over(partition by contact_num order by order_date asc) as rw from  XYXX_DB.MAPLEMONK.Easyecom_XYXX_CUSTOMER_ORDERS c 
+            select *,row_number()over(partition by contact_num order by order_date asc) as rw from  XYXX_DB.MAPLEMONK.Easycom_XYXX_CUSTOMER_ORDERS c 
       ) a
       where rw =1
       ),
