@@ -56,8 +56,7 @@ gokwik_classified AS (
         payment_method,
         grand_total AS order_revenue,
         CASE
-            WHEN coupon_code LIKE '%swop%'
-              OR utm_source  LIKE '%swop%'
+            WHEN utm_source  LIKE '%swop%'
               OR utm_medium  LIKE '%swop%'
                 THEN 'SWOPSTORE'
 
