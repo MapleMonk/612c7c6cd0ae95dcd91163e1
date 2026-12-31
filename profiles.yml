@@ -1,0 +1,13 @@
+default:
+  target: "dev"
+  outputs:
+    dev:
+      type: "snowflake"
+      account: "vavqosp-mm6aa2793d8db77e02fb78c610"
+      user: "CONSCIOUS_CHEMIST_ETL_USER"
+      role: "ACCOUNTADMIN"
+      database: "CONSCIOUS_CHEMIST_DB"
+      warehouse: "CONSCIOUS_CHEMIST_WH"
+      schema: "MAPLEMONK"
+      threads: 10
+      client_session_keep_alive: false
