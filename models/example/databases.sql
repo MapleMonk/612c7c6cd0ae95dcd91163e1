@@ -330,7 +330,7 @@ WHERE CATEGORY <> 'PERFUMES'
 ),
 
 MAX_ORDER_NUM AS (
- SELECT MAX(upper(trim(RIGHT(order_name, 5)))) AS order_name_max
+ SELECT MAX(TRY_TO_NUMBER(RIGHT(TRIM(order_name), 5))) AS order_name_max
     FROM (
         SELECT *
         FROM snitch_db.maplemonk.b2b_journey
