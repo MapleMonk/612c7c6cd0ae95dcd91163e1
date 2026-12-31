@@ -19,7 +19,7 @@ daily_inventory_snapshot AS (
     SUM(TRY_TO_NUMBER(i."Available Quantity"::VARCHAR)) AS inventory_that_day,
     CASE WHEN IFNULL(SUM(TRY_TO_NUMBER(i."Available Quantity"::VARCHAR)), 0) > 0 THEN 1 ELSE 0 END AS has_inventory,
     CASE WHEN IFNULL(SUM(TRY_TO_NUMBER(i."Available Quantity"::VARCHAR)), 0) < 4 THEN 1 ELSE 0 END AS is_oos
-  FROM XYXX_DB.MAPLEMONK.easyecom_XYXX_inventory_snapshot i
+  FROM XYXX_DB.MAPLEMONK.easycom_XYXX_inventory_snapshot i
   GROUP BY 1, 2
 ),
 
