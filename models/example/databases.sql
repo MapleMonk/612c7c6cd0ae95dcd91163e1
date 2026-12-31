@@ -35,7 +35,7 @@ with returns as (
       when not(total_credit_note_amount in ('') or total_credit_note_amount is null)
       then cast(total_credit_note_amount as float)
     end as total_credit_note_amount
-  from XYXX_DB.maplemonk.easyecom_XYXX_returns_report
+  from XYXX_DB.maplemonk.easycom_XYXX_returns_report
  
   union all
  
@@ -69,7 +69,7 @@ with returns as (
     forward_carrier_name,
     reverse_carrier_name,
     null as total_credit_note_amount
-  from XYXX_DB.maplemonk.easyecom_XYXX_pending_returns_report epr
+  from XYXX_DB.maplemonk.easycom_XYXX_pending_returns_report epr
 )
 select r.*
 from returns r
