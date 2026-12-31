@@ -21,7 +21,7 @@ select upper(replace(SKU,'`','')) COMMONSKU
         ,cast(height as float) HEIGHT
         ,cast(length as float) LENGTH 
 FROM
-    XYXX_DB.maplemonk.easyecom_XYXX_product_master t
+    XYXX_DB.maplemonk.easycom_XYXX_product_master t
 qualify row_number() over (partition by upper(replace(SKU,'`','')) order by 1 desc) = 1
 )
 
